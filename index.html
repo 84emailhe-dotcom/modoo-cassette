@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>모두의 카세트 — 자동포장기 카세트 교품·나눔</title>
+  <meta name="description" content="휴베이스 멤버 베타 · 자동포장기(JVM ATDPS · 유팜 오토팩) 카세트 교품·판매·구해요·나눔">
+  <meta name="theme-color" content="#0F7E8C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="모두의 카세트">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="./icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+<div class="app" id="app">
+  <!-- ===================== 상단 헤더 ===================== -->
+  <header class="app-header" id="appHeader">
+    <div class="brand-row">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+            <rect x="5" y="12" width="38" height="25" rx="6" fill="#FFFFFF"/>
+            <rect x="10" y="16" width="28" height="9" rx="2.5" fill="#0F7E8C"/>
+            <circle cx="16.5" cy="30.5" r="4.2" fill="#0F7E8C"/>
+            <circle cx="16.5" cy="30.5" r="1.6" fill="#FFFFFF"/>
+            <circle cx="31.5" cy="30.5" r="4.2" fill="#0F7E8C"/>
+            <circle cx="31.5" cy="30.5" r="1.6" fill="#FFFFFF"/>
+            <rect x="21" y="28" width="6" height="5" rx="1.2" fill="#7FC4CB"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1>모두의 카세트</h1>
+          <p>휴베이스 멤버 베타 · 자동포장기 카세트 교품·나눔</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <button type="button" class="beta-badge" id="betaBadge" data-action="open-beta" aria-label="베타 인증 코드 입력">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.4-7 9.5-4.1-2.1-7-5.3-7-9.5V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span id="betaBadgeText">베타 인증</span>
+        </button>
+        <span class="demo-badge" title="지금은 둘러보기용 예시 데이터로 동작해요"><i></i>예시 데이터</span>
+      </div>
+    </div>
+
+    <!-- 화면 전환 -->
+    <nav class="view-tabs" aria-label="화면 전환">
+      <button type="button" class="view-tab is-active" data-view="list" aria-pressed="true">카세트 찾기</button>
+      <button type="button" class="view-tab" data-view="match" aria-pressed="false">내 교품 매칭 <span class="count-badge" id="matchCountBadge">0</span></button>
+      <button type="button" class="view-tab" data-view="inbox" aria-pressed="false">승인함 <span class="count-badge" id="pendingCountBadge">0</span></button>
+    </nav>
+
+    <!-- 장비 큰 탭 -->
+    <div class="equip-tabs" id="equipTabs" role="tablist" aria-label="장비 선택">
+      <button type="button" class="equip-tab is-active" role="tab" aria-selected="true" data-equip="all">
+        <span class="equip-tab-label">전체</span><small class="equip-tab-count" data-count="all">0</small>
+      </button>
+      <button type="button" class="equip-tab" role="tab" aria-selected="false" data-equip="jvm">
+        <span class="equip-dot dot-jvm" aria-hidden="true"></span><span class="equip-tab-label">JVM</span><small class="equip-tab-count" data-count="jvm">0</small>
+      </button>
+      <button type="button" class="equip-tab" role="tab" aria-selected="false" data-equip="yupam">
+        <span class="equip-dot dot-yupam" aria-hidden="true"></span><span class="equip-tab-label">유팜</span><small class="equip-tab-count" data-count="yupam">0</small>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- ===================== 목록 화면 ===================== -->
+    <section id="viewList" class="view" aria-label="카세트 목록">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5 21 21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <input id="searchInput" type="search" placeholder="약품명 · 성분 · 지역으로 찾기" aria-label="약품명, 성분, 지역으로 검색" autocomplete="off" enterkeyhint="search">
+        <button type="button" id="searchClear" class="search-clear" hidden aria-label="검색어 지우기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+
+      <div class="filter-area" id="filterArea">
+        <div class="chip-row" id="tradeChips" role="group" aria-label="거래 유형">
+          <button type="button" class="chip is-active" data-trade="all">거래 전체</button>
+          <button type="button" class="chip" data-trade="swap">교품</button>
+          <button type="button" class="chip" data-trade="sell">판매</button>
+          <button type="button" class="chip" data-trade="wanted">구해요</button>
+          <button type="button" class="chip" data-trade="free">나눔</button>
+        </div>
+        <div class="chip-row" id="sizeChips" role="group" aria-label="카세트 크기"></div>
+        <div class="chip-row" id="extraChips" role="group" aria-label="추가 조건">
+          <button type="button" class="chip chip-toggle" id="shipChip" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="7" cy="17.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17" cy="17.5" r="1.8" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            택배 가능
+          </button>
+          <button type="button" class="chip chip-toggle" id="mineChip" aria-pressed="false">내가 올린 것</button>
+        </div>
+      </div>
+
+      <div class="result-row">
+        <p id="resultSummary" class="result-summary">카세트를 불러오는 중…</p>
+        <button type="button" id="resetFilters" class="text-btn" hidden>조건 지우기</button>
+      </div>
+
+      <div id="listContainer" class="card-list" aria-live="polite"></div>
+
+      <div id="emptyState" class="empty-state" hidden>
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><rect x="6" y="13" width="36" height="23" rx="6" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="16" cy="25" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="32" cy="25" r="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 25h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </div>
+        <strong class="empty-title">조건에 맞는 카세트가 없어요</strong>
+        <p class="empty-desc">검색어나 조건을 바꿔 보시거나,<br>안 쓰는 카세트가 있다면 직접 올려 보세요.</p>
+        <button type="button" class="btn btn-soft" data-action="reset-filters">조건 지우기</button>
+      </div>
+    </section>
+
+    <!-- ===================== 내 교품 매칭 화면 ===================== -->
+    <section id="viewMatch" class="view" aria-label="내 교품 매칭" hidden>
+      <div id="matchHero" class="match-hero"></div>
+      <div id="matchList" class="match-list" aria-live="polite"></div>
+      <div id="unmatchedSection"></div>
+    </section>
+
+    <!-- ===================== 승인함 (작성자 승인 체험) ===================== -->
+    <section id="viewInbox" class="view" aria-label="승인함" hidden>
+      <div class="inbox-hero">
+        <div class="inbox-hero-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v9a2.5 2.5 0 0 1-2.5 2.5H13l-4 4v-4H6.5A2.5 2.5 0 0 1 4 15.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </div>
+        <div>
+          <strong>작성자 승인 체험</strong>
+          <p>데모용 화면이에요. 실제 서비스에서는 카세트를 올린 <b>작성자 본인</b>에게만 보이는 요청함이고, <b>연락처 공개를 승인</b>해야만 요청자에게 연락처가 열려요.</p>
+        </div>
+      </div>
+      <div id="inboxList" class="inbox-list" aria-live="polite"></div>
+    </section>
+
+    <!-- ===================== 하단 안내 ===================== -->
+    <footer class="app-footer">
+      <div class="caution-card">
+        <div class="caution-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></svg>
+          <strong>거래 전 꼭 확인해 주세요</strong>
+        </div>
+        <p>같은 크기라도 <b>구형·신형 세대 간 물리적 결합 호환 여부는 제조사 공식 사양표에 없어</b> 사진과 실측으로 꼭 확인해 주세요. 카세트 상태(틀어짐·파손·라벨), 세척 상태, 바닥면·칩(접점·RFID) 상태도 거래 전에 서로 한 번 더 확인해 주세요.</p>
+      </div>
+
+      <div class="legal-card">
+        <div class="legal-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.4-7 9.5-4.1-2.1-7-5.3-7-9.5V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <strong>꼭 지켜 주세요 · 운영 안내</strong>
+        </div>
+        <p><b>본 앱은 자동포장기 카세트 및 부속품 전용입니다. 의약품 자체 거래·잔류 의약품 동봉·끼워넣기 절대 금지. 잔류 의약품 완전 제거·세척 의무는 판매자에게 있습니다.</b></p>
+        <p>휴베이스 멤버 베타용이며 공식 제휴 서비스로 오인되지 않도록 운영합니다. 출시 전 개정 전자상거래법 제20조의4(판매자 신원확인 의무) 법률 검토가 필요합니다.</p>
+      </div>
+
+      <p class="footer-note">지금은 둘러보기용 <b>예시 데이터</b>로만 동작하고, 올린 내용은 이 기기에만 저장돼요.<br>휴베이스 멤버 실시간 공유는 정식 오픈 때 열려요.</p>
+      <button type="button" class="text-btn footer-reset" data-action="reset-demo">예시 데이터 처음 상태로 되돌리기</button>
+    </footer>
+  </main>
+
+  <!-- 카세트 올리기 버튼 -->
+  <button type="button" class="fab" id="fab" data-action="open-new">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
+    카세트 올리기
+  </button>
+</div>
+
+<!-- ===================== 시트 배경 ===================== -->
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+<!-- ===================== 상세 시트 ===================== -->
+<div class="sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="detailHeading" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="detailHeading" class="sheet-title">카세트 정보</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body" id="detailBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 등록/수정 시트 ===================== -->
+<div class="sheet sheet-tall" id="formSheet" role="dialog" aria-modal="true" aria-labelledby="formTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="formTitle" class="sheet-title">카세트 올리기</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <form id="listingForm" class="sheet-body form-body" novalidate autocomplete="off">
+      <!-- 장비 -->
+      <div class="field">
+        <label class="field-label">장비 <span class="req">필수</span></label>
+        <div class="seg seg-equip" role="radiogroup" aria-label="장비">
+          <label class="seg-opt opt-jvm"><input type="radio" name="equipment" value="jvm" checked><span><i class="equip-dot dot-jvm"></i>JVM (ATDPS)</span></label>
+          <label class="seg-opt opt-yupam"><input type="radio" name="equipment" value="yupam"><span><i class="equip-dot dot-yupam"></i>유팜 (오토팩)</span></label>
+        </div>
+        <p class="field-error" data-err="equipment" hidden></p>
+      </div>
+
+      <!-- 크기 -->
+      <div class="field">
+        <label class="field-label">카세트 크기 <span class="req">필수</span></label>
+        <div class="size-opts" id="sizeOptions" role="radiogroup" aria-label="카세트 크기"></div>
+        <p class="field-help">확실하지 않으면 <b>모름</b>을 골라 주세요. 나중에 사진으로 확인할 수 있어요.</p>
+        <p class="field-error" data-err="size" hidden></p>
+      </div>
+
+      <!-- 약품 -->
+      <div class="field">
+        <label class="field-label" for="fDrugName">약품명 <span class="req">필수</span></label>
+        <input id="fDrugName" name="drugName" type="text" list="drugList" placeholder="예) 리피토정 10mg" maxlength="40">
+        <datalist id="drugList"></datalist>
+        <p class="field-error" data-err="drugName" hidden></p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="fIngredient">성분 <span class="opt">선택</span></label>
+          <input id="fIngredient" name="ingredient" type="text" placeholder="예) 아토르바스타틴칼슘" maxlength="40">
+        </div>
+        <div class="field">
+          <label class="field-label" for="fCode">보험코드 <span class="opt">선택</span></label>
+          <input id="fCode" name="code" type="text" inputmode="numeric" placeholder="예) 698003960" maxlength="12">
+        </div>
+      </div>
+
+      <!-- 카세트 상태 상세 (구해요 글에서는 숨김) -->
+      <div id="cassetteDetailFields" class="form-group">
+        <div class="field" id="condField">
+          <label class="field-label">상태 <span class="req">필수</span></label>
+          <div class="seg seg-3" role="radiogroup" aria-label="상태">
+            <label class="seg-opt"><input type="radio" name="condition" value="상" checked><span>상</span></label>
+            <label class="seg-opt"><input type="radio" name="condition" value="중"><span>중</span></label>
+            <label class="seg-opt"><input type="radio" name="condition" value="하"><span>하</span></label>
+          </div>
+          <p class="field-help" id="condHint">상 · 사용감이 거의 없고 깨끗해요</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label">세척 상태 <span class="req">필수</span></label>
+          <div class="seg seg-4" role="radiogroup" aria-label="세척 상태">
+            <label class="seg-opt"><input type="radio" name="cleaning" value="미세척"><span>미세척</span></label>
+            <label class="seg-opt"><input type="radio" name="cleaning" value="단순세척" checked><span>단순세척</span></label>
+            <label class="seg-opt"><input type="radio" name="cleaning" value="초음파세척"><span>초음파세척</span></label>
+            <label class="seg-opt"><input type="radio" name="cleaning" value="신품"><span>신품</span></label>
+          </div>
+          <p class="field-help">잔류 의약품을 완전히 제거하고 세척한 상태를 골라 주세요.</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label">용도 <span class="req">필수</span></label>
+          <div class="seg seg-3" role="radiogroup" aria-label="용도">
+            <label class="seg-opt"><input type="radio" name="purpose" value="specific"><span>특정 약 전용<small>깎음</small></span></label>
+            <label class="seg-opt"><input type="radio" name="purpose" value="general"><span>범용</span></label>
+            <label class="seg-opt"><input type="radio" name="purpose" value="unknown" checked><span>모름</span></label>
+          </div>
+          <p class="field-help">특정 약품 크기에 맞게 깎여 있으면 <b>특정 약 전용(깎음)</b>을 골라 주세요.</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label">호환성 확인 상태 <span class="req">필수</span></label>
+          <div class="seg seg-3" role="radiogroup" aria-label="호환성 확인 상태">
+            <label class="seg-opt"><input type="radio" name="compat" value="확인 완료"><span>확인 완료</span></label>
+            <label class="seg-opt"><input type="radio" name="compat" value="판매자 확인"><span>판매자 확인</span></label>
+            <label class="seg-opt"><input type="radio" name="compat" value="미확인" checked><span>미확인</span></label>
+          </div>
+          <p class="field-help" id="compatHint">미확인 · 아직 호환을 확인하지 않았어요. 사진·실측으로 꼭 확인하세요.</p>
+        </div>
+      </div>
+
+      <!-- 거래 유형 -->
+      <div class="field">
+        <label class="field-label">거래 유형 <span class="req">필수</span></label>
+        <div class="seg seg-4 seg-trade" role="radiogroup" aria-label="거래 유형">
+          <label class="seg-opt"><input type="radio" name="tradeType" value="swap" checked><span>교품<small>1:1 교환</small></span></label>
+          <label class="seg-opt"><input type="radio" name="tradeType" value="sell"><span>판매<small>값 받고</small></span></label>
+          <label class="seg-opt"><input type="radio" name="tradeType" value="wanted"><span>구해요<small>구매 희망</small></span></label>
+          <label class="seg-opt"><input type="radio" name="tradeType" value="free"><span>나눔<small>무료</small></span></label>
+        </div>
+        <p class="field-help" id="tradeHint">교품 · 서로의 카세트를 1:1로 바꿔요.</p>
+        <p class="field-error" data-err="tradeType" hidden></p>
+      </div>
+
+      <!-- 거래 유형별 입력 -->
+      <div class="field trade-block" id="blockSwap">
+        <label class="field-label" for="fWantDrug">교환 희망 약품 <span class="req">필수</span></label>
+        <input id="fWantDrug" name="wantDrug" type="text" list="drugList" placeholder="예) 크레스토정 10mg" maxlength="40">
+        <p class="field-help">원하는 약품이 없으면 <b>협의</b>라고 적어 주세요.</p>
+        <p class="field-error" data-err="wantDrug" hidden></p>
+      </div>
+      <div class="field trade-block" id="blockSell" hidden>
+        <label class="field-label" for="fPrice">희망가 <span class="req">필수</span></label>
+        <div class="input-unit">
+          <input id="fPrice" name="price" type="text" inputmode="numeric" placeholder="예) 12000" maxlength="7">
+          <span>원</span>
+        </div>
+        <p class="field-error" data-err="price" hidden></p>
+      </div>
+      <div class="field trade-block" id="blockWanted" hidden>
+        <label class="field-label" for="fBuyPrice">희망 구매가 <span class="opt">선택</span></label>
+        <div class="input-unit">
+          <input id="fBuyPrice" name="buyPrice" type="text" inputmode="numeric" placeholder="예) 10000" maxlength="7">
+          <span>원</span>
+        </div>
+        <p class="field-help">비워 두면 <b>가격 협의</b>로 보여요. 이 카세트를 가진 분이 판매를 제안하면 연락처가 열려요.</p>
+        <p class="field-error" data-err="buyPrice" hidden></p>
+      </div>
+      <div class="trade-block trade-free-note" id="blockFree" hidden>
+        <span class="free-emoji" aria-hidden="true">🤝</span>
+        <p>무료로 나눔해요. 가격이나 교환 약품을 적지 않아도 돼요.</p>
+      </div>
+
+      <!-- 지역 / 택배 -->
+      <div class="field">
+        <label class="field-label" for="fRegion">지역 <span class="req">필수</span></label>
+        <input id="fRegion" name="region" type="text" placeholder="예) 대구 남구" maxlength="20">
+        <p class="field-error" data-err="region" hidden></p>
+      </div>
+      <div class="field">
+        <label class="switch-row" for="fShipping">
+          <span>
+            <strong>택배 거래 가능해요</strong>
+            <small>직거래만 하려면 꺼 두세요</small>
+          </span>
+          <input type="checkbox" id="fShipping" name="shipping">
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <!-- 사진 -->
+      <div class="field">
+        <label class="field-label">사진 <span class="opt">선택 · 최대 3장</span></label>
+        <input type="file" id="fPhoto" accept="image/*" multiple hidden>
+        <div class="photo-area" id="photoArea">
+          <div class="photo-grid" id="photoGrid" hidden></div>
+          <label for="fPhoto" class="photo-drop" id="photoDrop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>
+            <span id="photoDropText">사진 올리기 (최대 3장)</span>
+          </label>
+          <ul class="photo-guide">
+            <li><b>카세트 라벨 사진</b><span>약품명·규격이 보이게</span></li>
+            <li><b>바닥면/칩(접점·RFID) 사진</b><span>접점과 칩 상태가 보이게</span></li>
+          </ul>
+        </div>
+        <p class="field-help">사진이 없으면 기본 그림으로 보여요. 사진은 목록과 상세 화면에 보이고, 연락처는 요청·승인 후에만 열려요.</p>
+      </div>
+
+      <!-- 연락 방법 -->
+      <div class="field contact-field">
+        <label class="field-label">받을 연락 방법 <span class="req">필수</span></label>
+        <div class="seg seg-2" role="radiogroup" aria-label="연락 방법">
+          <label class="seg-opt"><input type="radio" name="contactType" value="openchat" checked><span>오픈카톡 링크</span></label>
+          <label class="seg-opt"><input type="radio" name="contactType" value="phone"><span>전화번호</span></label>
+        </div>
+        <input id="fContact" name="contactValue" type="text" inputmode="url" placeholder="https://open.kakao.com/o/내링크" maxlength="120">
+        <p class="field-help"><b>요청을 보낸 분에게만</b> 열려요. 목록에는 보이지 않아요.</p>
+        <p class="field-error" data-err="contactValue" hidden></p>
+      </div>
+
+      <!-- 메모 -->
+      <div class="field">
+        <label class="field-label" for="fMemo">한 줄 메모 <span class="opt">선택</span></label>
+        <textarea id="fMemo" name="memo" rows="3" maxlength="120" placeholder="예) 라벨 제거하고 세척해 두었어요."></textarea>
+        <p class="field-help right" id="memoCount">0 / 120</p>
+      </div>
+
+      <!-- 법적 고지 (등록 모달) -->
+      <div class="legal-inline">
+        <div class="legal-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.4-7 9.5-4.1-2.1-7-5.3-7-9.5V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <strong>등록 전 꼭 지켜 주세요</strong>
+        </div>
+        <p>본 앱은 자동포장기 카세트 및 부속품 전용입니다. 의약품 자체 거래·잔류 의약품 동봉·끼워넣기 절대 금지. 잔류 의약품 완전 제거·세척 의무는 판매자에게 있습니다.</p>
+      </div>
+
+      <p class="form-notice">예시 버전이라 저장한 내용은 <b>이 기기에만</b> 남아요.</p>
+
+      <div class="form-foot">
+        <button type="button" class="btn btn-ghost" data-action="close-sheet">취소</button>
+        <button type="submit" class="btn btn-primary" id="formSubmitBtn">올리기</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== 요청(제안) 시트 ===================== -->
+<div class="sheet" id="requestSheet" role="dialog" aria-modal="true" aria-labelledby="requestHeading" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="requestHeading" class="sheet-title">교환 제안하기</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body" id="requestBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 베타 인증 시트 ===================== -->
+<div class="sheet" id="betaSheet" role="dialog" aria-modal="true" aria-labelledby="betaHeading" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="betaHeading" class="sheet-title">베타 인증</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body" id="betaBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 확인 대화상자 ===================== -->
+<div class="dialog-backdrop" id="dialogBackdrop" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dialogTitle" aria-describedby="dialogDesc">
+    <h3 id="dialogTitle">확인</h3>
+    <p id="dialogDesc"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" id="dialogCancel">취소</button>
+      <button type="button" class="btn btn-danger" id="dialogOk">확인</button>
+    </div>
+  </div>
+</div>
+
+<!-- 토스트 -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<!-- 화면 읽기용 아이콘 모음 (숨김) -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h15m0 0-4-4m4 4-4 4M20 16H5m0 0 4-4m-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7 4h3l1.5 4-2 1.5a12 12 0 0 0 5 5L16 12.5 20 14v3a2 2 0 0 1-2.2 2C10.5 18.4 5.6 13.5 5 6.2A2 2 0 0 1 7 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<script src="./js/seed.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
