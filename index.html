@@ -24,7 +24,8 @@
     <div class="brand-row">
       <div class="brand">
         <span class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+          <img src="./icons/jvm-cassette.png" alt="">
+          <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" hidden>
             <rect x="5" y="12" width="38" height="25" rx="6" fill="#FFFFFF"/>
             <rect x="10" y="16" width="28" height="9" rx="2.5" fill="#0F7E8C"/>
             <circle cx="16.5" cy="30.5" r="4.2" fill="#0F7E8C"/>
@@ -70,6 +71,12 @@
   </header>
 
   <main id="main" tabindex="-1">
+    <!-- 체험판 안내 배너 -->
+    <div class="beta-banner" role="note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 22 20H2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="currentColor"/></svg>
+      <p><strong>현재 기능 체험용 베타(기기별 저장)</strong> · 다른 약사님과 실시간 공유는 준비 중입니다</p>
+    </div>
+
     <!-- ===================== 목록 화면 ===================== -->
     <section id="viewList" class="view" aria-label="카세트 목록">
       <div class="search-wrap">
@@ -100,7 +107,7 @@
 
       <div class="result-row">
         <p id="resultSummary" class="result-summary">카세트를 불러오는 중…</p>
-        <button type="button" id="resetFilters" class="text-btn" hidden>조건 지우기</button>
+        <button type="button" id="resetFilters" class="text-btn" data-action="reset-filters" hidden>조건 지우기</button>
       </div>
 
       <div id="listContainer" class="card-list" aria-live="polite"></div>
@@ -212,7 +219,10 @@
 
       <!-- 크기 -->
       <div class="field">
-        <label class="field-label">카세트 크기 <span class="req">필수</span></label>
+        <div class="field-label-row">
+          <label class="field-label">카세트 크기 <span class="req">필수</span></label>
+          <button type="button" class="size-guide-btn" data-action="open-size-guide" aria-label="내 카세트 규격 확인법 보기"><i aria-hidden="true">?</i>규격 확인법</button>
+        </div>
         <div class="size-opts" id="sizeOptions" role="radiogroup" aria-label="카세트 크기"></div>
         <p class="field-help">확실하지 않으면 <b>모름</b>을 골라 주세요. 나중에 사진으로 확인할 수 있어요.</p>
         <p class="field-error" data-err="size" hidden></p>
@@ -225,16 +235,32 @@
         <datalist id="drugList"></datalist>
         <p class="field-error" data-err="drugName" hidden></p>
       </div>
-      <div class="field-row">
-        <div class="field">
-          <label class="field-label" for="fIngredient">성분 <span class="opt">선택</span></label>
-          <input id="fIngredient" name="ingredient" type="text" placeholder="예) 아토르바스타틴칼슘" maxlength="40">
+      <!-- 선택 항목 더보기: 성분 · 보험코드 · 실측 -->
+      <details class="more-fields" id="moreFields">
+        <summary>선택 항목 더보기 · 성분 · 보험코드 · 실측</summary>
+        <div class="mf-body">
+          <div class="field-row">
+            <div class="field">
+              <label class="field-label" for="fIngredient">성분 <span class="opt">선택</span></label>
+              <input id="fIngredient" name="ingredient" type="text" placeholder="예) 아토르바스타틴칼슘" maxlength="40">
+            </div>
+            <div class="field">
+              <label class="field-label" for="fCode">보험코드 <span class="opt">선택</span></label>
+              <input id="fCode" name="code" type="text" inputmode="numeric" placeholder="예) 698003960" maxlength="12">
+            </div>
+          </div>
+          <div class="field" id="dimsField">
+            <label class="field-label">실측 (가로 × 세로 × 높이, mm) <span class="opt">선택</span></label>
+            <div class="dims-row">
+              <label>가로<input id="fDimW" name="dimW" type="text" inputmode="numeric" placeholder="예) 62" maxlength="4" aria-label="가로(mm)"></label>
+              <label>세로<input id="fDimD" name="dimD" type="text" inputmode="numeric" placeholder="예) 46" maxlength="4" aria-label="세로(mm)"></label>
+              <label>높이<input id="fDimH" name="dimH" type="text" inputmode="numeric" placeholder="예) 88" maxlength="4" aria-label="높이(mm)"></label>
+            </div>
+            <p class="field-help">자로 잰 실제 크기를 mm 단위로 적어 주시면 호환 확인에 큰 도움이 돼요.</p>
+            <p class="field-error" data-err="dims" hidden></p>
+          </div>
         </div>
-        <div class="field">
-          <label class="field-label" for="fCode">보험코드 <span class="opt">선택</span></label>
-          <input id="fCode" name="code" type="text" inputmode="numeric" placeholder="예) 698003960" maxlength="12">
-        </div>
-      </div>
+      </details>
 
       <!-- 카세트 상태 상세 (구해요 글에서는 숨김) -->
       <div id="cassetteDetailFields" class="form-group">
@@ -250,11 +276,10 @@
 
         <div class="field">
           <label class="field-label">세척 상태 <span class="req">필수</span></label>
-          <div class="seg seg-4" role="radiogroup" aria-label="세척 상태">
-            <label class="seg-opt"><input type="radio" name="cleaning" value="미세척"><span>미세척</span></label>
-            <label class="seg-opt"><input type="radio" name="cleaning" value="단순세척" checked><span>단순세척</span></label>
-            <label class="seg-opt"><input type="radio" name="cleaning" value="초음파세척"><span>초음파세척</span></label>
+          <div class="seg seg-3" role="radiogroup" aria-label="세척 상태">
             <label class="seg-opt"><input type="radio" name="cleaning" value="신품"><span>신품</span></label>
+            <label class="seg-opt"><input type="radio" name="cleaning" value="세척 완료" checked><span>세척 완료</span></label>
+            <label class="seg-opt"><input type="radio" name="cleaning" value="세척 필요"><span>세척 필요</span></label>
           </div>
           <p class="field-help">잔류 의약품을 완전히 제거하고 세척한 상태를 골라 주세요.</p>
         </div>
@@ -295,7 +320,7 @@
 
       <!-- 거래 유형별 입력 -->
       <div class="field trade-block" id="blockSwap">
-        <label class="field-label" for="fWantDrug">교환 희망 약품 <span class="req">필수</span></label>
+        <label class="field-label" for="fWantDrug">원하는 교환 약품 <span class="req">필수</span></label>
         <input id="fWantDrug" name="wantDrug" type="text" list="drugList" placeholder="예) 크레스토정 10mg" maxlength="40">
         <p class="field-help">원하는 약품이 없으면 <b>협의</b>라고 적어 주세요.</p>
         <p class="field-error" data-err="wantDrug" hidden></p>
@@ -309,12 +334,12 @@
         <p class="field-error" data-err="price" hidden></p>
       </div>
       <div class="field trade-block" id="blockWanted" hidden>
-        <label class="field-label" for="fBuyPrice">희망 구매가 <span class="opt">선택</span></label>
+        <label class="field-label" for="fBuyPrice">희망 구매 예산 <span class="opt">선택</span></label>
         <div class="input-unit">
           <input id="fBuyPrice" name="buyPrice" type="text" inputmode="numeric" placeholder="예) 10000" maxlength="7">
           <span>원</span>
         </div>
-        <p class="field-help">비워 두면 <b>가격 협의</b>로 보여요. 이 카세트를 가진 분이 판매를 제안하면 연락처가 열려요.</p>
+        <p class="field-help">예산을 비워 두면 <b>가격 협의</b>로 보여요. 이 카세트를 가진 분이 판매를 제안하면 연락처가 열려요.</p>
         <p class="field-error" data-err="buyPrice" hidden></p>
       </div>
       <div class="trade-block trade-free-note" id="blockFree" hidden>
@@ -350,11 +375,11 @@
             <span id="photoDropText">사진 올리기 (최대 3장)</span>
           </label>
           <ul class="photo-guide">
-            <li><b>카세트 라벨 사진</b><span>약품명·규격이 보이게</span></li>
-            <li><b>바닥면/칩(접점·RFID) 사진</b><span>접점과 칩 상태가 보이게</span></li>
+            <li><b>라벨(약 이름) 사진 1장 권장</b><span>약품명·규격이 보이게</span></li>
+            <li><b>바닥면/칩 사진 선택</b><span>접점과 칩 상태가 보이게</span></li>
           </ul>
         </div>
-        <p class="field-help">사진이 없으면 기본 그림으로 보여요. 사진은 목록과 상세 화면에 보이고, 연락처는 요청·승인 후에만 열려요.</p>
+        <p class="field-help">사진은 최대 3장까지 · 라벨 사진 1장을 권장해요(필수 아님). 사진이 없으면 기본 카세트 이미지로 보여요.</p>
       </div>
 
       <!-- 연락 방법 -->
@@ -385,6 +410,15 @@
         <p>본 앱은 자동포장기 카세트 및 부속품 전용입니다. 의약품 자체 거래·잔류 의약품 동봉·끼워넣기 절대 금지. 잔류 의약품 완전 제거·세척 의무는 판매자에게 있습니다.</p>
       </div>
 
+      <div class="field agree-field" id="agreeField">
+        <label class="agree-row" for="fAgree">
+          <input type="checkbox" id="fAgree" name="agree">
+          <span><b>의약품·잔류 의약품 거래·동봉은 절대 금지됨을 확인했습니다.</b> 카세트·부속품만 거래합니다.</span>
+        </label>
+        <p class="field-error" data-err="agree" hidden></p>
+      </div>
+
+      <p class="form-warn">다른 기기·브라우저에서는 수정/삭제가 안 될 수 있어요</p>
       <p class="form-notice">예시 버전이라 저장한 내용은 <b>이 기기에만</b> 남아요.</p>
 
       <div class="form-foot">
@@ -424,6 +458,64 @@
       </div>
     </div>
     <div class="sheet-body" id="betaBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 규격 확인법 가이드 시트 ===================== -->
+<div class="sheet sheet-tall" id="guideSheet" role="dialog" aria-modal="true" aria-labelledby="guideHeading" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="guideHeading" class="sheet-title">내 카세트 규격 확인법</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body guide-body">
+      <section class="guide-card">
+        <h3>1. 장비와 크기 등급</h3>
+        <ul>
+          <li><b>JVM (ATDPS)</b> — 크기 등급 <b>S · L · L1 · L2 · L3 · L4</b> (모름 포함)</li>
+          <li><b>유팜 (오토팩)</b> — 크기 등급 <b>S · M · L</b> (모름 포함)</li>
+        </ul>
+        <p>글자 등급(S·M·L)은 카세트 외형 크기의 큰 순서를 나타내요. L1~L4처럼 숫자가 붙은 등급은 JVM 라인업 구분이라 라벨·바닥면 표기와 실측을 함께 보는 것이 가장 정확해요.</p>
+      </section>
+      <section class="guide-card">
+        <h3>2. 내 카세트 등급 찾는 순서</h3>
+        <ol>
+          <li>카세트 <b>라벨·바닥면</b>에 적힌 모델명·규격 표기를 먼저 확인하세요.</li>
+          <li>표기가 없으면 비슷한 크기의 카세트와 나란히 놓고 <b>길이·높이</b>를 비교해 보세요.</li>
+          <li>확실하지 않으면 억지로 고르지 말고 <b>모름</b>을 선택한 뒤 실측 값을 적어 주세요.</li>
+        </ol>
+      </section>
+      <section class="guide-card">
+        <h3>3. 실측 방법 (가로 × 세로 × 높이, mm)</h3>
+        <p>카세트를 똑바로 세운 상태에서 가장 긴 부분을 기준으로 <b>가로 × 세로 × 높이</b>를 mm 단위로 재서 등록 폼의 <b>선택 항목 더보기</b>에 적어 주세요. 줄자가 없으면 카세트를 종이 위에 세워 끝부분을 표시한 뒤 자로 재도 좋아요.</p>
+      </section>
+      <section class="guide-card">
+        <h3>4. 세대별 호환 확인 팁</h3>
+        <p>같은 크기라도 <b>구형·신형 세대 간 물리적 결합 호환 여부는 제조사 공식 사양표에 없어</b> 사진과 실측으로 확인해야 해요. <b>라벨(약 이름) 사진</b>과 <b>바닥면/칩(접점·RFID) 사진</b>을 함께 올리고, 실측 값을 적어 두면 서로 오해가 줄어요.</p>
+      </section>
+      <button type="button" class="btn btn-primary btn-block" data-action="close-sheet" style="margin-top:4px">확인했어요</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 신고 / 운영자 문의 시트 ===================== -->
+<div class="sheet" id="reportSheet" role="dialog" aria-modal="true" aria-labelledby="reportHeading" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="reportHeading" class="sheet-title">허위·불일치 신고</h2>
+        <button type="button" class="icon-btn" data-action="close-sheet" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body" id="reportBody"></div>
   </div>
 </div>
 

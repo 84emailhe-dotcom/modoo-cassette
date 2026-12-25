@@ -45,14 +45,23 @@
     return '나눔 제안하기';
   }
   function purposeLabel(p) {
-    if (p === 'specific') return '특정 약 전용(깎음)';
+    if (p === 'specific') return '전용(깎음)';
     if (p === 'general') return '범용';
     return '모름';
   }
   function purposeShort(p) {
-    if (p === 'specific') return '특정 약 전용';
+    if (p === 'specific') return '전용(깎음)';
     if (p === 'general') return '범용';
     return '용도 모름';
+  }
+  var STATUS_LABEL = { active: '거래 중', reserved: '예약 중', done: '거래 완료', cancelled: '등록 취소' };
+  function statusLabel(s) { return STATUS_LABEL[s] || '거래 중'; }
+  function isClosed(l) { return l.status === 'done' || l.status === 'cancelled'; }
+  var CLEANING_MAP = { '미세척': '세척 필요', '단순세척': '세척 완료', '초음파세척': '세척 완료', '신품': '신품', '세척 완료': '세척 완료', '세척 필요': '세척 필요' };
+  function normalizeCleaning(v) { if (!v) return ''; return CLEANING_MAP[v] || '세척 완료'; }
+  function dimsText(l) {
+    if (!(l.dimW && l.dimD && l.dimH)) return '';
+    return l.dimW + ' × ' + l.dimD + ' × ' + l.dimH + ' mm';
   }
   function compatShort(c) {
     if (c === '확인 완료') return '실측·사진으로 확인';
@@ -93,24 +102,16 @@
     };
   }
 
-  /* ---------- 카세트 그림 ---------- */
+  /* ---------- 카세트 그림 (실사풍 카세트 이미지 + 코너 크기 배지) ---------- */
   function cassetteArt(equipment, size) {
     var isJvm = equipment === 'jvm';
-    var main = isJvm ? '#0F7E8C' : '#159A68';
-    var soft = isJvm ? '#D9EFF2' : '#DAF2E5';
-    var mid = isJvm ? '#7FC4CB' : '#8AD6B4';
-    var label = size === 'unknown' ? '?' : (size || '?');
-    var fs = label.length > 1 ? 15 : 18;
-    return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-      '<rect x="5" y="24" width="90" height="54" rx="12" fill="' + soft + '" stroke="' + main + '" stroke-width="3"/>' +
-      '<rect x="13" y="30" width="74" height="24" rx="5" fill="#FFFFFF" stroke="' + main + '" stroke-width="2"/>' +
-      '<text x="50" y="47.5" text-anchor="middle" font-size="' + fs + '" font-weight="800" fill="' + main + '">' + esc(label) + '</text>' +
-      '<circle cx="31" cy="66" r="8.6" fill="#FFFFFF" stroke="' + main + '" stroke-width="3"/>' +
-      '<circle cx="31" cy="66" r="3.2" fill="' + main + '"/>' +
-      '<circle cx="69" cy="66" r="8.6" fill="#FFFFFF" stroke="' + main + '" stroke-width="3"/>' +
-      '<circle cx="69" cy="66" r="3.2" fill="' + main + '"/>' +
-      '<rect x="43" y="60" width="14" height="12" rx="3" fill="' + mid + '"/>' +
-      '</svg>';
+    var src = isJvm ? './icons/jvm-cassette.png' : './icons/upharm-cassette.png';
+    var alt = isJvm ? 'JVM ATDPS 카세트' : '유팜 오토팩 카세트';
+    var label = sizeLabel(size || 'unknown');
+    return '<span class="cassette-art equip-' + (isJvm ? 'jvm' : 'yupam') + '">' +
+      '<img src="' + src + '" alt="' + alt + '" loading="lazy">' +
+      '<span class="cassette-size" aria-label="크기 ' + esc(label) + '">' + esc(label) + '</span>' +
+      '</span>';
   }
 
   /* ---------- 상태 ---------- */
@@ -119,6 +120,7 @@
       v: 2,
       listings: clone(SEED.listings),
       requests: {},
+      reports: [],
       beta: { verified: false }
     };
   }
@@ -128,6 +130,8 @@
       l.photos = l.photo ? [l.photo] : [];
       delete l.photo;
     }
+    if (l.cleaning) l.cleaning = normalizeCleaning(l.cleaning);
+    if (!STATUS_LABEL[l.status]) l.status = 'active';
     return l;
   }
 
@@ -144,6 +148,7 @@
         v: 2,
         listings: parsed.listings,
         requests: parsed.requests && typeof parsed.requests === 'object' ? parsed.requests : {},
+        reports: Array.isArray(parsed.reports) ? parsed.reports : [],
         beta: parsed.beta && typeof parsed.beta === 'object' ? parsed.beta : { verified: false }
       };
     } catch (err) {
@@ -177,7 +182,10 @@
     editingId: null,
     reqOpenKey: null,
     formPhotos: [],
-    inboxFocus: null
+    inboxFocus: null,
+    guideReturn: null,
+    reportId: null,
+    reportMode: 'report'
   };
 
   /* ---------- 요청 상태 ---------- */
@@ -234,7 +242,7 @@
       return true;
     });
     items.sort(function (a, b) {
-      var ad = a.status === 'done', bd = b.status === 'done';
+      var ad = isClosed(a), bd = isClosed(b);
       if (ad !== bd) return ad ? 1 : -1;
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
@@ -340,34 +348,38 @@
     if (l.tradeType === 'wanted') return '';
     var parts = [
       '<span class="spec ' + compatClass(l.compat) + '">' + compatBadgeText(l.compat) + '</span>',
-      '<span class="spec">세척 ' + esc(l.cleaning || '미세척') + '</span>',
-      '<span class="spec">' + purposeShort(l.purpose) + '</span>'
+      '<span class="spec">세척 ' + esc(l.cleaning || '세척 필요') + '</span>'
     ];
+    if (l.purpose !== 'specific') parts.push('<span class="spec">' + purposeShort(l.purpose) + '</span>');
+    if (dimsText(l)) parts.push('<span class="spec">실측 ' + esc(dimsText(l)) + '</span>');
     return '<p class="spec-line">' + parts.join('') + '</p>';
   }
 
   function cardHTML(l) {
+    var closed = isClosed(l);
     var isDone = l.status === 'done';
+    var isCancelled = l.status === 'cancelled';
     var isWanted = l.tradeType === 'wanted';
     var st = reqStatus('listing:' + l.id);
 
     var badges = [
       '<span class="badge equip-badge equip-' + l.equipment + '">' + equipLabel(l.equipment) + '</span>',
       '<span class="badge size-badge">' + esc(sizeLabel(l.size)) + '</span>',
-      '<span class="badge trade-' + l.tradeType + '">' + tradeLabel(l.tradeType) + '</span>'
+      '<span class="badge trade-' + l.tradeType + '">' + tradeLabel(l.tradeType) + '</span>',
+      '<span class="badge status-badge st-' + (l.status || 'active') + '">' + statusLabel(l.status) + '</span>'
     ];
+    if (!isWanted && l.purpose === 'specific') badges.push('<span class="badge specific-badge">전용(깎음)</span>');
     if (l.mine) badges.push('<span class="badge mine-badge">내가 올림</span>');
-    if (isDone) badges.push('<span class="badge done-badge">거래완료</span>');
-    if (!l.mine && !isDone && st === 'pending') badges.push('<span class="badge pending-badge">승인 대기</span>');
-    if (!l.mine && !isDone && st === 'approved') badges.push('<span class="badge open-badge">연락처 열림</span>');
-    if (!l.mine && !isDone && st === 'rejected') badges.push('<span class="badge reject-badge">요청 거절</span>');
+    if (!l.mine && !closed && st === 'pending') badges.push('<span class="badge pending-badge">승인 대기</span>');
+    if (!l.mine && !closed && st === 'approved') badges.push('<span class="badge open-badge">연락처 열림</span>');
+    if (!l.mine && !closed && st === 'rejected') badges.push('<span class="badge reject-badge">요청 거절</span>');
 
     var meta = isWanted
       ? '<p class="meta-line"><span>' + esc(l.region) + '</span><span class="dot-sep">·</span><span>' + (l.shipping ? '택배 가능' : '직거래만') + '</span></p>'
       : '<p class="meta-line"><span>상태 ' + esc(l.condition) + '</span><span class="dot-sep">·</span><span>' + esc(l.region) + '</span><span class="dot-sep">·</span><span>' + (l.shipping ? '택배 가능' : '직거래만') + '</span></p>';
 
     var foot = '';
-    if (!l.mine && !isDone) {
+    if (!l.mine && !closed) {
       var note, btn;
       if (st === 'pending') { note = '<svg aria-hidden="true"><use href="#i-clock"/></svg>작성자 승인 대기 중'; btn = '승인 대기 중'; }
       else if (st === 'approved') { note = '<svg aria-hidden="true"><use href="#i-check"/></svg>연락처가 열려 있어요'; btn = '연락처 보기'; }
@@ -383,10 +395,11 @@
       mineBar = '<div class="mine-bar">' +
         '<button type="button" class="btn btn-ghost btn-sm" data-action="edit-listing" data-id="' + escAttr(l.id) + '">수정</button>' +
         '<button type="button" class="btn btn-ghost btn-sm" data-action="toggle-done" data-id="' + escAttr(l.id) + '">' + (isDone ? '거래중으로' : '거래완료') + '</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-action="open-detail" data-id="' + escAttr(l.id) + '">상태 변경</button>' +
         '<button type="button" class="btn btn-ghost btn-sm btn-danger-text" data-action="delete-listing" data-id="' + escAttr(l.id) + '">삭제</button>' +
         '</div>';
     }
-    return '<article class="card' + (isDone ? ' is-done' : '') + '" data-card-id="' + escAttr(l.id) + '">' +
+    return '<article class="card' + (isDone ? ' is-done' : '') + (isCancelled ? ' is-cancelled' : '') + '" data-card-id="' + escAttr(l.id) + '">' +
       '<div class="card-main" role="button" tabindex="0" data-action="open-detail" data-id="' + escAttr(l.id) + '" ' +
       'aria-label="' + escAttr(l.drugName + ', ' + equipLabel(l.equipment) + ' ' + sizeLabel(l.size) + ', ' + tradeLabel(l.tradeType) + ' 자세히 보기') + '">' +
       thumbHTML(l) +
@@ -618,7 +631,7 @@
   }
 
   /* ---------- 시트 관리 ---------- */
-  var SHEETS = ['detailSheet', 'formSheet', 'requestSheet', 'betaSheet'];
+  var SHEETS = ['detailSheet', 'formSheet', 'requestSheet', 'betaSheet', 'guideSheet', 'reportSheet'];
 
   function openSheet(name) {
     ui.sheet = name;
@@ -632,6 +645,16 @@
   }
 
   function closeSheet() {
+    if (ui.sheet === 'guide' && ui.guideReturn === 'form') {
+      ui.guideReturn = null;
+      ui.sheet = 'form';
+      var gs = document.getElementById('guideSheet');
+      if (gs) gs.hidden = true;
+      var fs = document.getElementById('formSheet');
+      if (fs) fs.hidden = false;
+      return;
+    }
+    ui.guideReturn = null;
     ui.sheet = null;
     ui.reqOpenKey = null;
     ui.detailId = null;
@@ -767,7 +790,9 @@
   function renderDetail() {
     var l = state.listings.find(function (x) { return x.id === ui.detailId; });
     if (!l) { closeSheet(); return; }
+    var closed = isClosed(l);
     var isDone = l.status === 'done';
+    var isCancelled = l.status === 'cancelled';
     var isWanted = l.tradeType === 'wanted';
     var photos = l.photos || [];
     if (ui.detailPhotoIdx >= photos.length) ui.detailPhotoIdx = 0;
@@ -786,10 +811,11 @@
     var badges = [
       '<span class="badge equip-badge equip-' + l.equipment + '">' + equipLabel(l.equipment) + '</span>',
       '<span class="badge size-badge">' + esc(sizeLabel(l.size)) + '</span>',
-      '<span class="badge trade-' + l.tradeType + '">' + tradeLabel(l.tradeType) + '</span>'
+      '<span class="badge trade-' + l.tradeType + '">' + tradeLabel(l.tradeType) + '</span>',
+      '<span class="badge status-badge st-' + (l.status || 'active') + '">' + statusLabel(l.status) + '</span>'
     ];
+    if (!isWanted && l.purpose === 'specific') badges.push('<span class="badge specific-badge">전용(깎음)</span>');
     if (l.mine) badges.push('<span class="badge mine-badge">내가 올림</span>');
-    if (isDone) badges.push('<span class="badge done-badge">거래완료</span>');
 
     var cells = [];
     cells.push('<div class="info-cell"><dt>장비</dt><dd>' + equipLabel(l.equipment) + '</dd></div>');
@@ -810,12 +836,21 @@
       } else {
         cells.push('<div class="info-cell wide"><dt>거래</dt><dd><span class="free-big">무료 나눔</span></dd></div>');
       }
-      cells.push('<div class="info-cell"><dt>세척 상태</dt><dd>' + esc(l.cleaning || '미세척') + '</dd></div>');
+      cells.push('<div class="info-cell"><dt>세척 상태</dt><dd>' + esc(l.cleaning || '세척 필요') + '</dd></div>');
       cells.push('<div class="info-cell"><dt>용도</dt><dd>' + esc(purposeLabel(l.purpose)) + '</dd></div>');
+      if (dimsText(l)) cells.push('<div class="info-cell wide"><dt>실측 (가로 × 세로 × 높이)</dt><dd>' + esc(dimsText(l)) + '</dd></div>');
       cells.push('<div class="info-cell wide"><dt>호환성 확인 상태</dt><dd><span class="compat-text ' + compatClass(l.compat) + '">' + esc(l.compat || '미확인') + '</span><small>' + compatShort(l.compat) + '</small></dd></div>');
       cells.push('<div class="info-cell"><dt>지역</dt><dd>' + esc(l.region) + '</dd></div>');
       cells.push('<div class="info-cell"><dt>택배 거래</dt><dd>' + (l.shipping ? '가능해요' : '직거래만 해요') + '</dd></div>');
     }
+
+    var statusBtns = ['active', 'reserved', 'done', 'cancelled'].map(function (stName) {
+      return '<button type="button" class="status-opt" data-action="set-status" data-id="' + escAttr(l.id) + '" data-status="' + stName + '" aria-pressed="' + ((l.status || 'active') === stName ? 'true' : 'false') + '">' + statusLabel(stName) + '</button>';
+    }).join('');
+    var statusControl = '<div class="status-control">' +
+      '<span class="status-control-label">거래 상태 변경</span>' +
+      '<div class="status-opts" role="group" aria-label="거래 상태 변경">' + statusBtns + '</div>' +
+      '</div>';
 
     var actionArea = '';
     if (l.mine) {
@@ -827,20 +862,28 @@
         '</div>' +
         '<p class="demo-note owner-note">이 연락처는 <b>요청을 보낸 분이 있고 내가 승인한 경우에만</b> 열려요. 목록에는 보이지 않아요.</p>' +
         '</div>' +
+        statusControl +
         '<div class="mine-bar" style="margin-top:10px">' +
         '<button type="button" class="btn btn-ghost" data-action="edit-listing" data-id="' + escAttr(l.id) + '">수정</button>' +
-        '<button type="button" class="btn btn-ghost" data-action="toggle-done" data-id="' + escAttr(l.id) + '">' + (isDone ? '거래중으로' : '거래완료') + '</button>' +
+        '<button type="button" class="btn btn-ghost" data-action="toggle-done" data-id="' + escAttr(l.id) + '">' + (closed ? '거래중으로' : '거래완료') + '</button>' +
         '<button type="button" class="btn btn-ghost btn-danger-text" data-action="delete-listing" data-id="' + escAttr(l.id) + '">삭제</button>' +
         '</div>';
-    } else if (isDone) {
+    } else if (closed) {
       actionArea = '<div class="locked-box">' +
-        '<span class="lock-circle"><svg aria-hidden="true"><use href="#i-check"/></svg></span>' +
-        '<strong>거래가 끝난 카세트예요</strong>' +
-        '<p>거래완료로 표시된 카세트는 연락처가 열리지 않아요. 목록에서 비슷한 카세트를 찾아보세요.</p>' +
+        '<span class="lock-circle"><svg aria-hidden="true"><use href="#i-' + (isCancelled ? 'lock' : 'check') + '"/></svg></span>' +
+        '<strong>' + (isCancelled ? '등록이 취소된 카세트예요' : '거래가 끝난 카세트예요') + '</strong>' +
+        '<p>' + (isCancelled
+          ? '등록 취소된 카세트는 연락처가 열리지 않아요. 목록에서 비슷한 카세트를 찾아보세요.'
+          : '거래완료로 표시된 카세트는 연락처가 열리지 않아요. 목록에서 비슷한 카세트를 찾아보세요.') + '</p>' +
         '</div>';
     } else {
       actionArea = '<div class="contact-area">' + requestAreaHTML('listing:' + l.id) + '</div>';
     }
+
+    var reportRow = '<div class="report-row">' +
+      '<button type="button" class="report-link report-danger" data-action="open-report" data-id="' + escAttr(l.id) + '" data-mode="report">허위·불일치 신고</button>' +
+      '<button type="button" class="report-link" data-action="open-report" data-id="' + escAttr(l.id) + '" data-mode="ask">운영자 문의</button>' +
+      '</div>';
 
     $('#detailBody').innerHTML =
       '<div class="detail-hero equip-' + l.equipment + '">' + hero + '</div>' +
@@ -850,7 +893,7 @@
       '<div class="detail-badges">' + badges.join('') + '</div>' +
       '<dl class="info-grid">' + cells.join('') + '</dl>' +
       (l.memo ? '<div class="memo-box"><span class="memo-label">' + (isWanted ? '구하는 분 한마디' : '작성자 한마디') + '</span>' + esc(l.memo) + '</div>' : '') +
-      actionArea;
+      actionArea + reportRow;
   }
 
   function openDetail(id) {
@@ -957,6 +1000,8 @@
     $('#blockFree').hidden = t !== 'free';
     $('#tradeHint').textContent = tradeHints()[t];
     $('#cassetteDetailFields').hidden = t === 'wanted';
+    var dimsField = $('#dimsField');
+    if (dimsField) dimsField.hidden = t === 'wanted';
   }
   function updateCondHint() {
     $('#condHint').textContent = condHint(radioVal('condition') || '상');
@@ -1033,8 +1078,8 @@
     $('#fIngredient').value = l ? (l.ingredient || '') : '';
     $('#fCode').value = l ? (l.code || '') : '';
 
-    checkRadio('condition', l ? l.condition : '상', '상');
-    checkRadio('cleaning', l ? l.cleaning : '단순세척', '단순세척');
+    checkRadio('condition', l ? (l.condition || '상') : '상', '상');
+    checkRadio('cleaning', l ? (normalizeCleaning(l.cleaning) || '세척 완료') : '세척 완료', '세척 완료');
     checkRadio('purpose', l ? l.purpose : 'unknown', 'unknown');
     checkRadio('compat', l ? l.compat : '미확인', '미확인');
 
@@ -1045,6 +1090,11 @@
     $('#fBuyPrice').value = l && l.tradeType === 'wanted' && l.price ? won(l.price) : '';
     $('#fRegion').value = l ? l.region : '';
     $('#fShipping').checked = l ? !!l.shipping : true;
+    $('#fDimW').value = l && l.dimW ? String(l.dimW) : '';
+    $('#fDimD').value = l && l.dimD ? String(l.dimD) : '';
+    $('#fDimH').value = l && l.dimH ? String(l.dimH) : '';
+    $('#fAgree').checked = false;
+    $('#moreFields').open = !!(l && (l.ingredient || l.code || l.dimW || l.dimD || l.dimH));
 
     ui.formPhotos = l && Array.isArray(l.photos) ? l.photos.slice() : [];
     $('#fPhoto').value = '';
@@ -1078,6 +1128,9 @@
     var priceRaw = $('#fPrice').value.replace(/[^0-9]/g, '');
     var buyRaw = $('#fBuyPrice').value.replace(/[^0-9]/g, '');
     var region = $('#fRegion').value.trim();
+    var dimW = $('#fDimW').value.replace(/[^0-9]/g, '');
+    var dimD = $('#fDimD').value.replace(/[^0-9]/g, '');
+    var dimH = $('#fDimH').value.replace(/[^0-9]/g, '');
     var ctype = selectedContactType();
     var contact = $('#fContact').value.trim();
 
@@ -1094,6 +1147,12 @@
       errs.buyPrice = '희망 구매가를 숫자로 정확히 적어 주세요.';
     }
     if (!region) errs.region = '지역을 적어 주세요. 예) 대구 남구';
+    if (trade !== 'wanted' && (dimW || dimD || dimH)) {
+      var dimVals = [dimW, dimD, dimH];
+      if (dimVals.some(function (v) { return !v; })) errs.dims = '실측은 가로·세로·높이 세 값을 모두 적어 주세요. (비우려면 셋 다 비워 주세요)';
+      else if (dimVals.some(function (v) { var n = Number(v); return !(n >= 1 && n <= 999); })) errs.dims = '실측은 1~999 mm 사이 숫자로 적어 주세요.';
+    }
+    if (!$('#fAgree').checked) errs.agree = '의약품·잔류 의약품 거래·동봉 금지 확인에 체크해 주세요.';
     if (!contact) {
       errs.contactValue = ctype === 'openchat' ? '오픈카톡 링크를 적어 주세요.' : '전화번호를 적어 주세요.';
     } else if (ctype === 'openchat' && !/^https?:\/\/\S+\.\S+/.test(contact)) {
@@ -1119,6 +1178,8 @@
       }
     });
     if (firstField) {
+      var hiddenDetails = firstField.closest('details');
+      if (hiddenDetails && !hiddenDetails.open) hiddenDetails.open = true;
       scrollInsideSheet(firstField);
       var focusable = firstField.querySelector('input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), textarea');
       if (focusable) focusable.focus({ preventScroll: true });
@@ -1143,9 +1204,12 @@
       ingredient: $('#fIngredient').value.trim(),
       code: $('#fCode').value.trim(),
       condition: isWanted ? '' : (radioVal('condition') || '상'),
-      cleaning: isWanted ? '' : (radioVal('cleaning') || '단순세척'),
+      cleaning: isWanted ? '' : (radioVal('cleaning') || '세척 완료'),
       purpose: isWanted ? '' : (radioVal('purpose') || 'unknown'),
       compat: isWanted ? '' : (radioVal('compat') || '미확인'),
+      dimW: (isWanted || !$('#fDimW').value.trim()) ? null : Number($('#fDimW').value.replace(/[^0-9]/g, '')),
+      dimD: (isWanted || !$('#fDimD').value.trim()) ? null : Number($('#fDimD').value.replace(/[^0-9]/g, '')),
+      dimH: (isWanted || !$('#fDimH').value.trim()) ? null : Number($('#fDimH').value.replace(/[^0-9]/g, '')),
       tradeType: trade,
       price: trade === 'sell' ? Number(priceRaw) : (isWanted && buyRaw ? Number(buyRaw) : null),
       wantDrug: trade === 'swap' ? $('#fWantDrug').value.trim() : '',
@@ -1341,6 +1405,16 @@
   }
 
   /* ---------- 카세트 관리 ---------- */
+  function setStatus(id, status) {
+    var l = state.listings.find(function (x) { return x.id === id; });
+    if (!l || !STATUS_LABEL[status]) return;
+    l.status = status;
+    saveState();
+    renderAll();
+    if (ui.sheet === 'detail' && ui.detailId === id) renderDetail();
+    toast('거래 상태를 "' + statusLabel(status) + '"(으)로 바꿨어요');
+  }
+
   function toggleDone(id) {
     var l = state.listings.find(function (x) { return x.id === id; });
     if (!l) return;
@@ -1349,6 +1423,49 @@
     renderAll();
     rerenderActiveSheet();
     toast(l.status === 'done' ? '거래완료로 표시했어요' : '다시 거래 중으로 바꿨어요');
+  }
+
+  /* ---------- 신고 / 운영자 문의 ---------- */
+  function renderReportSheet() {
+    var l = state.listings.find(function (x) { return x.id === ui.reportId; });
+    if (!l) { closeSheet(); return; }
+    var isAsk = ui.reportMode === 'ask';
+    $('#reportHeading').textContent = isAsk ? '운영자 문의' : '허위·불일치 신고';
+    var reasons = isAsk
+      ? ['서비스 이용 문의', '등록·수정 문제', '기타 문의']
+      : ['허위·과장 정보', '사진·규격 불일치', '의약품 거래·동봉 의심', '기타 신고'];
+    var reasonHtml = reasons.map(function (r, i) {
+      return '<label class="report-reason"><input type="radio" name="reportReason" value="' + escAttr(r) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(r) + '</span></label>';
+    }).join('');
+    $('#reportBody').innerHTML =
+      '<div class="request-form report-form">' +
+      '<div class="rf-title"><svg aria-hidden="true"><use href="#i-chat"/></svg>' + (isAsk ? '운영자에게 문의하기' : '허위·불일치 신고하기') + '</div>' +
+      '<p class="rf-sub">대상: <b>' + esc(l.drugName) + '</b> · ' + equipLabel(l.equipment) + ' ' + esc(sizeLabel(l.size)) + ' · ' + esc(l.region) + '</p>' +
+      '<div class="report-reasons" role="radiogroup" aria-label="사유 선택">' + reasonHtml + '</div>' +
+      '<label for="reportMemo">' + (isAsk ? '문의 내용 (선택)' : '신고 내용 (선택)') + '</label>' +
+      '<textarea id="reportMemo" maxlength="200" placeholder="' + (isAsk ? '예) 상태 변경이 저장되지 않아요.' : '예) 라벨에 적힌 규격과 설명이 달라요.') + '"></textarea>' +
+      '<div class="rf-actions">' +
+      '<button type="button" class="btn btn-ghost" data-action="close-sheet">취소</button>' +
+      '<button type="button" class="btn btn-primary" data-action="submit-report" data-id="' + escAttr(l.id) + '">' + (isAsk ? '문의 접수' : '신고 접수') + '</button>' +
+      '</div>' +
+      '<p class="rf-note">지금은 베타 데모라 실제로 전송되지 않고, 이 기기에만 기록돼요. 정식 오픈 때 운영자에게 전달되도록 준비 중이에요.</p>' +
+      '</div>';
+  }
+
+  function submitReport(id) {
+    var l = state.listings.find(function (x) { return x.id === id; });
+    if (!l) { closeSheet(); return; }
+    var checked = document.querySelector('#reportBody input[name="reportReason"]:checked');
+    var reason = checked ? checked.value : '기타';
+    var memoEl = $('#reportMemo');
+    var memo = memoEl ? memoEl.value.trim().slice(0, 200) : '';
+    var isAsk = ui.reportMode === 'ask';
+    if (!Array.isArray(state.reports)) state.reports = [];
+    state.reports.push({ id: 'r-' + Date.now().toString(36), listingId: id, mode: ui.reportMode || 'report', reason: reason, memo: memo, at: new Date().toISOString() });
+    saveState();
+    closeSheet();
+    openDetail(id);
+    toast(isAsk ? '운영자 문의를 접수했어요 (베타 데모 · 실제 전송 전)' : '신고를 접수했어요 (베타 데모 · 실제 전송 전)');
   }
 
   function deleteListing(id) {
@@ -1481,6 +1598,10 @@
       case 'toggle-done': toggleDone(id); break;
       case 'delete-listing': deleteListing(id); break;
       case 'reset-filters': resetFilters(); break;
+      case 'set-status': setStatus(id, el.dataset.status); break;
+      case 'open-size-guide': ui.guideReturn = (ui.sheet === 'form') ? 'form' : null; openSheet('guide'); break;
+      case 'open-report': ui.reportId = id; ui.reportMode = el.dataset.mode || 'report'; renderReportSheet(); openSheet('report'); break;
+      case 'submit-report': submitReport(id); break;
       case 'reset-demo': requestReset(); break;
       case 'start-request': startRequest(key); break;
       case 'cancel-request': ui.reqOpenKey = null; rerenderActiveSheet(); break;
@@ -1613,6 +1734,8 @@
       hideFieldError('size');
     } else if (t.name === 'size') {
       hideFieldError('size');
+    } else if (t.id === 'fAgree') {
+      hideFieldError('agree');
     } else if (t.name === 'condition') {
       updateCondHint();
     } else if (t.name === 'compat') {
@@ -1669,6 +1792,11 @@
       hideFieldError('wantDrug');
     } else if (t.id === 'fRegion') {
       hideFieldError('region');
+    } else if (t.id === 'fDimW' || t.id === 'fDimD' || t.id === 'fDimH') {
+      t.value = t.value.replace(/[^0-9]/g, '').slice(0, 4);
+      hideFieldError('dims');
+    } else if (t.id === 'fAgree') {
+      hideFieldError('agree');
     } else if (t.id === 'fContact') {
       hideFieldError('contactValue');
     } else if (t.id === 'fMemo') {

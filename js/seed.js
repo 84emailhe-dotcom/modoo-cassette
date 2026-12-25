@@ -32,7 +32,7 @@
     { name: '넥시움정 20mg', ingredient: '에스오메프라졸마그네슘', code: '646205610' }
   ];
 
-  /* 세척 상태: 미세척 / 단순세척 / 초음파세척 / 신품
+  /* 세척 상태: 신품 / 세척 완료 / 세척 필요
      용도: specific(특정 약 전용·깎음) / general(범용) / unknown(모름)
      호환성 확인 상태: 확인 완료 / 판매자 확인 / 미확인 */
 
@@ -44,7 +44,7 @@
       id: 'ex-01', mine: true, status: 'active',
       equipment: 'jvm', size: 'L2',
       drugName: '리피토정 10mg', ingredient: '아토르바스타틴칼슘', code: '698003960',
-      condition: '상', cleaning: '초음파세척', purpose: 'specific', compat: '확인 완료',
+      condition: '상', cleaning: '세척 완료', purpose: 'specific', compat: '확인 완료',
       tradeType: 'swap', price: null, wantDrug: '크레스토정 10mg',
       region: '대구 남구', shipping: true,
       photos: [],
@@ -56,7 +56,7 @@
       id: 'ex-02', mine: true, status: 'active',
       equipment: 'yupam', size: 'M',
       drugName: '아모잘탄정 5/50mg', ingredient: '암로디핀베실산염·로사르탄칼륨', code: '643302670',
-      condition: '상', cleaning: '단순세척', purpose: 'specific', compat: '판매자 확인',
+      condition: '상', cleaning: '세척 완료', purpose: 'specific', compat: '판매자 확인',
       tradeType: 'swap', price: null, wantDrug: '트윈스타정 40/5mg',
       region: '대구 남구', shipping: true,
       photos: [],
@@ -68,7 +68,7 @@
       id: 'ex-03', mine: false, status: 'active',
       equipment: 'jvm', size: 'L',
       drugName: '크레스토정 10mg', ingredient: '로수바스타틴칼슘', code: '653303820',
-      condition: '상', cleaning: '초음파세척', purpose: 'specific', compat: '확인 완료',
+      condition: '상', cleaning: '세척 완료', purpose: 'specific', compat: '확인 완료',
       tradeType: 'sell', price: 12000, wantDrug: '',
       region: '대구 수성구', shipping: true,
       photos: [],
@@ -80,7 +80,7 @@
       id: 'ex-04', mine: false, status: 'active',
       equipment: 'jvm', size: 'L1',
       drugName: '아모잘탄정 5/50mg', ingredient: '암로디핀베실산염·로사르탄칼륨', code: '643302670',
-      condition: '중', cleaning: '단순세척', purpose: 'specific', compat: '미확인',
+      condition: '중', cleaning: '세척 완료', purpose: 'specific', compat: '미확인',
       tradeType: 'swap', price: null, wantDrug: '트윈스타정 40/5mg',
       region: '경기 성남', shipping: false,
       photos: [],
@@ -92,7 +92,7 @@
       id: 'ex-05', mine: false, status: 'active',
       equipment: 'jvm', size: 'S',
       drugName: '글루코파지정 500mg', ingredient: '메트포르민염산염', code: '653700100',
-      condition: '상', cleaning: '단순세척', purpose: 'general', compat: '판매자 확인',
+      condition: '상', cleaning: '세척 완료', purpose: 'general', compat: '판매자 확인',
       tradeType: 'free', price: null, wantDrug: '',
       region: '대구 달서구', shipping: true,
       photos: [],
@@ -116,7 +116,7 @@
       id: 'ex-07', mine: false, status: 'active',
       equipment: 'jvm', size: 'unknown',
       drugName: '엑스포지정 5/80mg', ingredient: '암로디핀베실산염·발사르탄', code: '669900250',
-      condition: '중', cleaning: '미세척', purpose: 'unknown', compat: '미확인',
+      condition: '중', cleaning: '세척 필요', purpose: 'unknown', compat: '미확인',
       tradeType: 'swap', price: null, wantDrug: '아모잘탄정 5/50mg',
       region: '서울 송파', shipping: true,
       photos: [],
@@ -128,7 +128,7 @@
       id: 'ex-08', mine: false, status: 'active',
       equipment: 'yupam', size: 'M',
       drugName: '트윈스타정 40/5mg', ingredient: '텔미사르탄·암로디핀베실산염', code: '668003690',
-      condition: '상', cleaning: '초음파세척', purpose: 'specific', compat: '확인 완료',
+      condition: '상', cleaning: '세척 완료', purpose: 'specific', compat: '확인 완료',
       tradeType: 'swap', price: null, wantDrug: '아모잘탄정 5/50mg',
       region: '대구 남구', shipping: true,
       photos: [],
@@ -140,7 +140,7 @@
       id: 'ex-09', mine: false, status: 'active',
       equipment: 'yupam', size: 'S',
       drugName: '자누비아정 100mg', ingredient: '시타글립틴인산염', code: '653401210',
-      condition: '상', cleaning: '단순세척', purpose: 'specific', compat: '판매자 확인',
+      condition: '상', cleaning: '세척 완료', purpose: 'specific', compat: '판매자 확인',
       tradeType: 'sell', price: 10000, wantDrug: '',
       region: '인천 연수', shipping: true,
       photos: [],
@@ -152,7 +152,7 @@
       id: 'ex-10', mine: false, status: 'active',
       equipment: 'yupam', size: 'L',
       drugName: '올메텍정 20mg', ingredient: '올메사르탄메독소밀', code: '643904870',
-      condition: '중', cleaning: '미세척', purpose: 'general', compat: '미확인',
+      condition: '중', cleaning: '세척 필요', purpose: 'general', compat: '미확인',
       tradeType: 'free', price: null, wantDrug: '',
       region: '대전 서구', shipping: true,
       photos: [],

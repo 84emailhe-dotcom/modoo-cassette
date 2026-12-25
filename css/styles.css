@@ -118,6 +118,8 @@ a { color: var(--accent-dark); }
   box-shadow: 0 4px 10px rgba(15, 126, 140, .25);
 }
 .brand-logo svg { width: 30px; height: 30px; display: block; }
+.brand-logo img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.38); transform-origin: 50% 56%; }
+.brand-logo { overflow: hidden; border: 1px solid #D3D9EA; }
 .brand-text { min-width: 0; }
 .brand-text h1 {
   font-size: 19px;
@@ -556,6 +558,102 @@ main { flex: 1 0 auto; padding: 12px 14px 0; }
 .empty-icon svg { width: 34px; height: 34px; }
 .empty-title { font-size: 15.5px; font-weight: 800; }
 .empty-desc { font-size: 13px; color: var(--muted); line-height: 1.55; margin-bottom: 8px; }
+
+/* ---------- 실사풍 카세트 이미지 + 코너 크기 배지 ---------- */
+.cassette-art {
+  position: relative; display: block;
+  width: 100%; height: 100%;
+  overflow: hidden; border-radius: inherit;
+}
+.cassette-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cassette-size {
+  position: absolute; right: 4px; bottom: 4px;
+  min-width: 22px; padding: 1px 6px 2px;
+  border-radius: 999px;
+  background: rgba(29, 36, 51, .82);
+  color: #fff; font-size: 11px; font-weight: 800; line-height: 1.35;
+  letter-spacing: .02em; text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+  pointer-events: none;
+}
+.thumb .cassette-size { font-size: 10px; padding: 0 5px 1px; right: 3px; bottom: 3px; min-width: 18px; }
+.thumb.thumb-sm .cassette-size { font-size: 9px; padding: 0 4px; right: 2px; bottom: 2px; min-width: 15px; }
+.pair-avatar .cassette-size { font-size: 9px; padding: 0 4px; right: 2px; bottom: 2px; min-width: 15px; }
+.ctx-card .thumb .cassette-size, .inbox-target .thumb .cassette-size, .unmatched-item .thumb .cassette-size { font-size: 9px; padding: 0 4px; right: 2px; bottom: 2px; min-width: 15px; }
+.detail-hero .cassette-art img { object-fit: contain; }
+.detail-hero .cassette-size { font-size: 13px; padding: 2px 9px 3px; right: 10px; bottom: 10px; min-width: 28px; }
+
+/* ---------- 체험판 안내 배너 ---------- */
+.beta-banner {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin: 10px 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber-line);
+  color: #7A4E08;
+  font-size: 12.5px; line-height: 1.45; font-weight: 600;
+}
+.beta-banner svg { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 1px; color: #B45C06; }
+.beta-banner strong { font-weight: 800; color: #8A5207; }
+
+/* ---------- 거래 상태 배지 / 전용(깎음) 강조 ---------- */
+.status-badge.st-active { background: #E8F7F0; color: #0C6B47; }
+.status-badge.st-reserved { background: #FFF1D6; color: #95600A; }
+.status-badge.st-done { background: #E9EEED; color: #647574; }
+.status-badge.st-cancelled { background: #FDEDED; color: #B23434; }
+.badge.specific-badge { background: #FFE9E3; color: #B23A16; border: 1px solid #F6C7B8; }
+.card.is-cancelled .thumb, .card.is-cancelled .card-body { opacity: .62; }
+.card.is-cancelled .trade-line { text-decoration: line-through; text-decoration-color: #A9B7B6; }
+
+/* ---------- 상세: 상태 변경 / 신고 버튼 ---------- */
+.status-control { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: #F6F8FB; border: 1px solid #E1E6F1; }
+.status-control-label { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; }
+.status-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.status-opt { height: 36px; padding: 0 2px; border-radius: 10px; border: 1.5px solid var(--line-strong); background: #fff; font-size: 11.5px; font-weight: 800; color: #465857; letter-spacing: -.02em; }
+.status-opt[aria-pressed="true"][data-status="active"] { background: #E1F4EA; border-color: #159A68; color: #0C6B47; box-shadow: inset 0 0 0 1px #159A68; }
+.status-opt[aria-pressed="true"][data-status="reserved"] { background: var(--amber-soft); border-color: #D68222; color: var(--amber); box-shadow: inset 0 0 0 1px #D68222; }
+.status-opt[aria-pressed="true"][data-status="done"] { background: #E9EEED; border-color: #647574; color: #3E504F; box-shadow: inset 0 0 0 1px #647574; }
+.status-opt[aria-pressed="true"][data-status="cancelled"] { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); }
+.report-row { display: flex; gap: 8px; margin-top: 14px; }
+.report-link { flex: 1 1 0; height: 40px; border-radius: 11px; border: 1px solid var(--line-strong); background: #fff; font-size: 12.5px; font-weight: 700; color: #566A69; }
+.report-link.report-danger { color: #A8453A; border-color: #EBC9C9; }
+.report-link:hover { background: #F0F4F3; }
+.report-reasons { display: grid; gap: 6px; margin: 10px 0 0; }
+.report-reason { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 11px; border: 1.5px solid var(--line); background: #fff; font-size: 13px; font-weight: 600; color: #38495A; cursor: pointer; }
+.report-reason input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
+.report-reason:has(input:checked) { border-color: var(--accent); background: #EEF1FA; }
+.report-form .report-reason { display: flex; margin-top: 0; }
+
+/* ---------- 규격 확인법 가이드 ---------- */
+.guide-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.guide-card { padding: 12px 13px; border-radius: 14px; background: var(--surface-soft); border: 1px solid var(--line); }
+.guide-card h3 { font-size: 14px; font-weight: 800; color: var(--ink); margin-bottom: 6px; }
+.guide-card ul, .guide-card ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.55; }
+.guide-card p { font-size: 12.5px; color: var(--muted); line-height: 1.6; margin-top: 6px; }
+.guide-card b { color: var(--ink); font-weight: 800; }
+
+/* ---------- 폼: 규격 확인법 버튼 / 접힘 더보기 / 실측 / 동의 ---------- */
+.field-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.size-guide-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; border: 1px solid #C9D0EA; background: #EEF0F9; color: var(--accent-dark); font-size: 11.5px; font-weight: 800; white-space: nowrap; }
+.size-guide-btn i { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: #fff; font-style: normal; font-size: 11px; font-weight: 800; line-height: 1; }
+.more-fields { border: 1px solid var(--line); border-radius: 14px; background: var(--surface-soft); padding: 0 12px; }
+.more-fields > summary { list-style: none; cursor: pointer; padding: 12px 0; font-size: 13px; font-weight: 800; color: var(--accent-dark); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.more-fields > summary::-webkit-details-marker { display: none; }
+.more-fields > summary::after { content: '＋'; font-weight: 800; color: var(--muted); }
+.more-fields[open] > summary::after { content: '－'; }
+.more-fields .mf-body { padding: 2px 0 12px; display: grid; gap: 12px; }
+.dims-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dims-row label { font-size: 11.5px; font-weight: 700; color: var(--muted); display: grid; gap: 4px; }
+.dims-row input { width: 100%; height: 44px; padding: 0 10px; border-radius: 11px; border: 1.5px solid var(--line-strong); background: #fff; font-size: 15px; font-weight: 600; text-align: center; }
+.dims-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(52, 66, 125, .12); outline: none; }
+.field.has-error .dims-row input { border-color: var(--danger); }
+.agree-row { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #FFF8F6; border: 1px solid #F3D5CD; font-size: 12.5px; font-weight: 600; color: #6E3A2E; line-height: 1.45; cursor: pointer; }
+.agree-row input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.agree-row b { font-weight: 800; color: #8A3A2A; }
+.field.has-error .agree-row { border-color: var(--danger); background: var(--danger-soft); }
+.form-warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: #FFF7E8; border: 1px dashed #E7C68E; font-size: 12px; font-weight: 700; color: #8A5207; text-align: center; line-height: 1.4; }
+.mine-bar { flex-wrap: wrap; }
 
 /* ---------- FAB ---------- */
 .fab {
