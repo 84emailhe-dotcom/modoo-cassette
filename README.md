@@ -245,7 +245,7 @@ work/cassette-swap/
 - [x] 상대 경로 확인: `index.html`의 `./css/…`, `./js/…`, `manifest.webmanifest`의 `start_url: "./index.html"`·`scope: "./"` (서브 경로 배포 대응 완료)
 - [x] `https://84emailhe-dotcom.github.io/modoo-cassette/` 접속 확인
 - [ ] 파일을 수정해 다시 올릴 때는 `sw.js`의 `CACHE_NAME`을 올리기 (예: `modoo-cassette-v2`) — 이전 캐시 정리
-- [x] 저장소 이름·소개에 **"휴베이스 공식 제휴 아님, 멤버 베타"** 명시
+- [ ] 저장소 **About 설명(소개 칸)**에 **"휴베이스 공식 제휴 아님, 멤버 베타"** 한 줄 추가 — README·앱 화면에는 이미 명시되어 있음. (About 소개 칸은 GitHub 웹에서 수정)
 - [ ] 카톡 공유용 미리보기(og:title/og:image) 추가 검토 — 현재 프로토타입에는 미포함
 
 > 참고: 배포 저장소에는 앱 실행 파일만 들어 있습니다(`index.html`, `css/`, `js/`, `icons/`, `manifest.webmanifest`, `sw.js`, `README.md`). QA 스크립트(`qa/`)와 `screenshots/`는 저장소에 포함하지 않았습니다.
