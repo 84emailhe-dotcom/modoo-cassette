@@ -65,7 +65,7 @@
     <!-- 화면 전환 -->
     <nav class="view-tabs" aria-label="화면 전환">
       <button type="button" class="view-tab is-active" data-view="list" aria-pressed="true">카세트 찾기</button>
-      <button type="button" class="view-tab" data-view="match" aria-pressed="false">내 교품 매칭 <span class="count-badge" id="matchCountBadge">0</span></button>
+      <button type="button" class="view-tab" data-view="match" aria-pressed="false">자동 매칭 <span class="count-badge" id="matchCountBadge">0</span></button>
       <button type="button" class="view-tab" data-view="inbox" aria-pressed="false">승인함 <span class="count-badge" id="pendingCountBadge">0</span></button>
     </nav>
 
@@ -146,8 +146,8 @@
       </div>
     </section>
 
-    <!-- ===================== 내 교품 매칭 화면 ===================== -->
-    <section id="viewMatch" class="view" aria-label="내 교품 매칭" hidden>
+    <!-- ===================== 자동 매칭 화면 ===================== -->
+    <section id="viewMatch" class="view" aria-label="자동 매칭" hidden>
       <div id="matchHero" class="match-hero"></div>
       <div id="matchList" class="match-list" aria-live="polite"></div>
       <div id="unmatchedSection"></div>
@@ -186,9 +186,9 @@
         <p>대구 남구약사회 회원용 베타이며 공식 제휴 서비스로 오인되지 않도록 운영합니다. 출시 전 개정 전자상거래법 제20조의4(판매자 신원확인 의무) 법률 검토가 필요합니다.</p>
       </div>
 
-      <p class="footer-note">지금은 둘러보기용 <b>예시 데이터</b>로만 동작하고, 올린 내용은 이 기기에만 저장돼요.<br>대구 남구약사회 회원 실시간 공유는 정식 오픈 때 열려요.</p>
-      <button type="button" class="text-btn footer-reset" data-action="reset-demo">예시 데이터 처음 상태로 되돌리기</button>
-      <p class="footer-version" id="appVersion">모두의 카세트 · v10</p>
+      <p class="footer-note" id="footerDemoNote">지금은 둘러보기용 <b>예시 데이터</b>로만 동작하고, 올린 내용은 이 기기에만 저장돼요.<br>대구 남구약사회 회원 실시간 공유는 정식 오픈 때 열려요.</p>
+      <button type="button" class="text-btn footer-reset" id="footerResetBtn" data-action="reset-demo">예시 데이터 처음 상태로 되돌리기</button>
+      <p class="footer-version" id="appVersion">모두의 카세트 · v11</p>
     </footer>
   </main>
 

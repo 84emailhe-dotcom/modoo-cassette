@@ -206,12 +206,16 @@
     return r.status || 'pending';
   }
 
-  /* ---------- 매칭 계산: 내가 내놓은 카세트 ↔ 다른 약사님의 '구해요' 글 ---------- */
+  /* ---------- 매칭 계산: 양방향 자동 매칭 ----------
+     sell 방향: 내가 내놓은 카세트(교품·판매·나눔) ↔ 다른 약사님의 '구해요' 글
+     buy  방향: 내가 찾는 약('구해요') ↔ 다른 약사님이 내놓은 카세트(교품·판매·나눔)
+     장비·크기가 같고 약품명 또는 성분명이 일치하면 매칭으로 봅니다. */
   function computeMatches() {
+    var out = [];
+    // 1) 내 카세트 → 찾는 분
     var seeks = state.listings.filter(function (w) {
       return !w.mine && w.status === 'active' && w.tradeType === 'wanted';
     });
-    var out = [];
     state.listings.forEach(function (l) {
       if (!l.mine || l.status !== 'active' || l.tradeType === 'wanted') return;
       seeks.forEach(function (w) {
@@ -219,7 +223,21 @@
         var nameHit = norm(w.drugName) === norm(l.drugName);
         var ingHit = !!(l.ingredient && w.ingredient && norm(w.ingredient) === norm(l.ingredient));
         if (!nameHit && !ingHit) return;
-        out.push({ key: l.id + '__' + w.id, mine: l, want: w, nameHit: nameHit, ingHit: ingHit });
+        out.push({ key: 'sell__' + l.id + '__' + w.id, dir: 'sell', mine: l, want: w, nameHit: nameHit, ingHit: ingHit });
+      });
+    });
+    // 2) 내가 찾는 약 → 나온 매물
+    var offers = state.listings.filter(function (s) {
+      return !s.mine && s.status === 'active' && s.tradeType !== 'wanted';
+    });
+    state.listings.forEach(function (w) {
+      if (!w.mine || w.status !== 'active' || w.tradeType !== 'wanted') return;
+      offers.forEach(function (s) {
+        if (s.equipment !== w.equipment || s.size !== w.size) return;
+        var nameHit = norm(w.drugName) === norm(s.drugName);
+        var ingHit = !!(w.ingredient && s.ingredient && norm(w.ingredient) === norm(s.ingredient));
+        if (!nameHit && !ingHit) return;
+        out.push({ key: 'buy__' + w.id + '__' + s.id, dir: 'buy', mine: w, want: s, nameHit: nameHit, ingHit: ingHit });
       });
     });
     out.sort(function (a, b) {
@@ -440,9 +458,14 @@
     updateResultSummary(items.length);
   }
 
-  /* ---------- 내 교품 매칭 화면 ---------- */
+  /* ---------- 자동 매칭 화면 (양방향) ---------- */
+  function matchRequestLabel(m) {
+    return m.dir === 'buy' ? requestLabel(m.want.tradeType) : matchActionLabel(m.mine.tradeType);
+  }
+
   function matchCardHTML(m) {
     var l = m.mine, w = m.want;
+    var buy = m.dir === 'buy';   // 내가 찾는 약(구해요) ↔ 상대가 내놓은 카세트
     var key = 'listing:' + w.id;
     var st = reqStatus(key);
     var reasons = ['장비 일치', '크기 일치'];
@@ -454,39 +477,44 @@
     if (st === 'approved') { primaryLabel = '연락처 다시 보기'; primaryIcon = '<svg aria-hidden="true"><use href="#i-check"/></svg>'; }
     else if (st === 'pending') { primaryLabel = '승인 대기 중'; primaryIcon = '<svg aria-hidden="true"><use href="#i-clock"/></svg>'; }
     else if (st === 'rejected') { primaryLabel = '다시 제안하기'; }
-    else { primaryLabel = matchActionLabel(l.tradeType); }
+    else { primaryLabel = matchRequestLabel(m); }
 
-    var dateText = fmtDate(w.createdAt) + ' 찾는 글';
+    var dateText = fmtDate(w.createdAt) + (buy ? ' 내놓은 글' : ' 찾는 글');
     if (st === 'pending') dateText = '제안 접수 · 승인 대기 · ' + dateText;
     else if (st === 'approved') dateText = '연락처 열림 · ' + dateText;
 
-    return '<article class="match-card" data-match-key="' + escAttr(m.key) + '">' +
+    var dirLabel = buy ? '내가 찾는 약 → 나온 매물' : '내 카세트 → 찾는 분';
+    var mineSide = '<div class="pair-side side-mine equip-' + l.equipment + '">' +
+      '<span class="pair-label">' + (buy ? '내가 찾는 약' : '내 카세트') + '</span>' +
+      thumbHTML(l, true) +
+      '<strong>' + esc(l.drugName) + (buy ? ' 구해요' : '') + '</strong>' +
+      '<span class="sub">' + equipLabel(l.equipment) + ' · ' + esc(sizeLabel(l.size)) + ' · ' + tradeLabel(l.tradeType) + '</span>' +
+      '</div>';
+    var otherSide = '<div class="pair-side equip-' + w.equipment + '">' +
+      '<span class="pair-label">' + (buy ? '내놓은 카세트' : '구하는 약사님') + '</span>' +
+      '<div class="pair-avatar">' + cassetteArt(w.equipment, w.size) + '</div>' +
+      '<strong>' + esc(w.drugName) + (buy ? '' : ' 구해요') + '</strong>' +
+      '<span class="sub">' + esc(w.region) + ' · ' + (w.shipping ? '택배 가능' : '직거래만') + '</span>' +
+      '</div>';
+
+    return '<article class="match-card" data-match-key="' + escAttr(m.key) + '" data-match-dir="' + m.dir + '">' +
       '<div class="match-top">' +
       '<span class="match-pill"><svg aria-hidden="true"><use href="#i-check"/></svg>잘 맞아요</span>' +
       '<span class="match-date">' + esc(dateText) + '</span>' +
       '</div>' +
+      '<div class="match-dir ' + (buy ? 'dir-buy' : 'dir-sell') + '">' + dirLabel + '</div>' +
       '<div class="match-pair">' +
-      '<div class="pair-side side-mine equip-' + l.equipment + '">' +
-      '<span class="pair-label">내 카세트</span>' +
-      thumbHTML(l, true) +
-      '<strong>' + esc(l.drugName) + '</strong>' +
-      '<span class="sub">' + equipLabel(l.equipment) + ' · ' + esc(sizeLabel(l.size)) + ' · ' + tradeLabel(l.tradeType) + '</span>' +
-      '</div>' +
+      mineSide +
       '<div class="pair-link" aria-hidden="true"><svg><use href="#i-swap"/></svg></div>' +
-      '<div class="pair-side equip-' + w.equipment + '">' +
-      '<span class="pair-label">구하는 약사님</span>' +
-      '<div class="pair-avatar">' + cassetteArt(w.equipment, w.size) + '</div>' +
-      '<strong>' + esc(w.drugName) + ' 구해요</strong>' +
-      '<span class="sub">' + esc(w.region) + ' · ' + (w.shipping ? '택배 가능' : '직거래만') + '</span>' +
-      '</div>' +
+      otherSide +
       '</div>' +
       '<ul class="reason-list">' + reasons.map(function (r) {
         return '<li><svg aria-hidden="true"><use href="#i-check"/></svg>' + r + '</li>';
       }).join('') + '</ul>' +
-      (w.memo ? '<p class="want-note"><b>구하는 약사님 한마디</b> · ' + esc(w.memo) + '</p>' : '') +
+      (w.memo ? '<p class="want-note"><b>' + (buy ? '매물 올린 약사님 한마디' : '구하는 약사님 한마디') + '</b> · ' + esc(w.memo) + '</p>' : '') +
       '<div class="match-actions">' +
       '<button type="button" class="btn btn-primary" data-action="open-want-request" data-want="' + escAttr(w.id) + '" data-mine="' + escAttr(l.id) + '">' + primaryIcon + primaryLabel + '</button>' +
-      '<button type="button" class="btn btn-ghost" data-action="open-detail" data-id="' + escAttr(l.id) + '">내 카세트</button>' +
+      '<button type="button" class="btn btn-ghost" data-action="open-detail" data-id="' + escAttr(l.id) + '">' + (buy ? '내 글 보기' : '내 카세트') + '</button>' +
       '</div>' +
       '</article>';
   }
@@ -498,25 +526,36 @@
     badge.classList.toggle('is-zero', matches.length === 0);
 
     var mineOffers = state.listings.filter(function (l) { return l.mine && l.status === 'active' && l.tradeType !== 'wanted'; });
+    var mineWanted = state.listings.filter(function (l) { return l.mine && l.status === 'active' && l.tradeType === 'wanted'; });
     var hero = $('#matchHero');
 
     if (matches.length) {
+      var sellCount = matches.filter(function (m) { return m.dir === 'sell'; }).length;
+      var buyCount = matches.filter(function (m) { return m.dir === 'buy'; }).length;
+      var intro = (sellCount && buyCount)
+        ? '내 카세트와 다른 약사님의 구해요 글, 내가 찾는 약과 다른 약사님이 내놓은 카세트를 양방향으로 자동으로 맞춰 봤어요.'
+        : buyCount
+          ? '내가 찾는 약과 다른 약사님이 내놓은 카세트를 자동으로 맞춰 봤어요.'
+          : '내가 내놓은 카세트와 다른 약사님이 찾는 구해요 글을 자동으로 맞춰 봤어요.';
       hero.innerHTML = '<div class="match-hero">' +
         '<div class="match-hero-icon"><svg aria-hidden="true"><use href="#i-swap"/></svg></div>' +
         '<div><strong>잘 맞는 짝이 ' + matches.length + '건 있어요</strong>' +
-        '<p>내가 내놓은 카세트와 다른 약사님이 찾는 <b>구해요</b> 글을 자동으로 맞춰 봤어요. 제안을 보내면 작성자 승인 후 연락처가 열려요.</p></div>' +
+        '<p>' + intro + ' 제안을 보내면 작성자 승인 후 연락처가 열려요.</p></div>' +
         '</div>';
-    } else if (mineOffers.length) {
+    } else if (mineOffers.length || mineWanted.length) {
+      var watching = [];
+      if (mineOffers.length) watching.push('내 카세트 ' + mineOffers.length + '개');
+      if (mineWanted.length) watching.push('찾는 약 ' + mineWanted.length + '개');
       hero.innerHTML = '<div class="match-hero">' +
         '<div class="match-hero-icon"><svg aria-hidden="true"><use href="#i-swap"/></svg></div>' +
         '<div><strong>아직 잘 맞는 짝이 없어요</strong>' +
-        '<p>내 카세트 ' + mineOffers.length + '개를 지켜보고 있어요. 다른 약사님이 찾는 카세트와 맞으면 여기에 바로 보여드려요.</p></div>' +
+        '<p>' + watching.join(', ') + '를 지켜보고 있어요. 다른 약사님의 글과 맞으면 여기에 바로 보여드려요.</p></div>' +
         '</div>';
     } else {
       hero.innerHTML = '<div class="match-hero">' +
         '<div class="match-hero-icon"><svg aria-hidden="true"><use href="#i-swap"/></svg></div>' +
-        '<div><strong>교품·판매·나눔으로 올린 카세트가 없어요</strong>' +
-        '<p>안 쓰는 카세트를 올려 주시면, 다른 약사님이 찾는 카세트와 자동으로 맞춰 드려요.</p>' +
+        '<div><strong>올린 카세트나 찾는 약이 없어요</strong>' +
+        '<p>안 쓰는 카세트나 찾는 약을 올려 주시면, 다른 약사님의 글과 자동으로 맞춰 드려요.</p>' +
         '<button type="button" class="btn btn-primary btn-sm" style="margin-top:8px" data-action="open-new">카세트 올리기</button></div>' +
         '</div>';
     }
@@ -524,11 +563,15 @@
     $('#matchList').innerHTML = matches.map(matchCardHTML).join('');
 
     var unmatched = mineOffers.filter(function (l) {
-      return !matches.some(function (m) { return m.mine.id === l.id; });
+      return !matches.some(function (m) { return m.dir === 'sell' && m.mine.id === l.id; });
+    });
+    var unmatchedWanted = mineWanted.filter(function (l) {
+      return !matches.some(function (m) { return m.dir === 'buy' && m.mine.id === l.id; });
     });
     var u = $('#unmatchedSection');
+    var html = '';
     if (unmatched.length) {
-      u.innerHTML = '<div class="unmatched-box">' +
+      html += '<div class="unmatched-box">' +
         '<h3>아직 짝을 못 찾은 내 카세트 ' + unmatched.length + '개</h3>' +
         '<p>다른 약사님이 찾는 카세트와 맞으면 여기에 바로 표시돼요.</p>' +
         unmatched.map(function (l) {
@@ -537,9 +580,19 @@
             '</div>';
         }).join('') +
         '</div>';
-    } else {
-      u.innerHTML = '';
     }
+    if (unmatchedWanted.length) {
+      html += '<div class="unmatched-box">' +
+        '<h3>아직 짝을 못 찾은 내가 찾는 약 ' + unmatchedWanted.length + '개</h3>' +
+        '<p>다른 약사님이 카세트를 내놓으면 여기에 바로 표시돼요.</p>' +
+        unmatchedWanted.map(function (l) {
+          return '<div class="unmatched-item">' + thumbHTML(l, true) +
+            '<div><strong>' + esc(l.drugName) + ' 구해요</strong><span>' + equipLabel(l.equipment) + ' · ' + esc(sizeLabel(l.size)) + ' · ' + tradeLabel(l.tradeType) + '</span></div>' +
+            '</div>';
+        }).join('') +
+        '</div>';
+    }
+    u.innerHTML = html;
   }
 
   /* ---------- 승인함 (작성자 승인 체험) ---------- */
@@ -752,7 +805,12 @@
   function requestActionLabel(key) {
     if (ui.wantCtx && key === 'listing:' + ui.wantCtx.wantId) {
       var m = state.listings.find(function (l) { return l.id === ui.wantCtx.mineId; });
-      if (m) return matchActionLabel(m.tradeType);
+      if (m) {
+        // 내가 찾는 약(구해요)에서 내놓은 매물로 보내는 요청이면 상대 글의 거래 유형에 맞는 문구를 씁니다
+        var tp = targetOf(key);
+        if (m.tradeType === 'wanted' && tp.item) return requestLabel(tp.item.tradeType);
+        return matchActionLabel(m.tradeType);
+      }
     }
     var t = targetOf(key);
     if (t.item) return requestLabel(t.item.tradeType);
@@ -1001,7 +1059,8 @@
     var m = state.listings.find(function (x) { return x.id === ctx.mineId; });
     if (!w || !m) { closeSheet(); return; }
     var key = 'listing:' + w.id;
-    $('#requestHeading').textContent = matchActionLabel(m.tradeType);
+    var reverse = m.tradeType === 'wanted';   // 내 구해요 ↔ 상대가 내놓은 매물
+    $('#requestHeading').textContent = reverse ? requestLabel(w.tradeType) : matchActionLabel(m.tradeType);
 
     var mFirst = m.photos && m.photos[0];
     var mInner = mFirst ? '<img src="' + escAttr(mFirst) + '" alt="">' : cassetteArt(m.equipment, m.size);
@@ -1011,17 +1070,17 @@
       '<div class="req-context">' +
       '<div class="ctx-card equip-' + m.equipment + '">' +
       '<div class="thumb equip-' + m.equipment + '">' + mInner + '</div>' +
-      '<div><span class="ctx-label">내 카세트</span><strong>' + esc(m.drugName) + '</strong>' +
+      '<div><span class="ctx-label">' + (reverse ? '내가 찾는 약' : '내 카세트') + '</span><strong>' + esc(m.drugName) + (reverse ? ' 구해요' : '') + '</strong>' +
       '<small>' + equipLabel(m.equipment) + ' · ' + esc(sizeLabel(m.size)) + ' · ' + tradeLabel(m.tradeType) + (m.tradeType !== 'wanted' ? ' · 상태 ' + esc(m.condition) : '') + '</small></div>' +
       '</div>' +
       '<div class="ctx-arrow" aria-hidden="true"><svg><use href="#i-swap"/></svg></div>' +
       '<div class="ctx-card equip-' + w.equipment + '">' +
       '<div class="thumb equip-' + w.equipment + '">' + wInner + '</div>' +
-      '<div><span class="ctx-label">구하는 약사님</span><strong>' + esc(w.drugName) + ' 구해요</strong>' +
+      '<div><span class="ctx-label">' + (reverse ? '내놓은 카세트' : '구하는 약사님') + '</span><strong>' + esc(w.drugName) + (reverse ? '' : ' 구해요') + '</strong>' +
       '<small>' + equipLabel(w.equipment) + ' · ' + esc(sizeLabel(w.size)) + ' · ' + esc(w.region) + ' · ' + (w.shipping ? '택배 가능' : '직거래만') + '</small></div>' +
       '</div>' +
       '</div>' +
-      (w.memo ? '<p class="want-note" style="margin-bottom:12px"><b>구하는 약사님 한마디</b><br>' + esc(w.memo) + '</p>' : '') +
+      (w.memo ? '<p class="want-note" style="margin-bottom:12px"><b>' + (reverse ? '매물 올린 약사님 한마디' : '구하는 약사님 한마디') + '</b><br>' + esc(w.memo) + '</p>' : '') +
       '<div class="contact-area">' + requestAreaHTML(key) + '</div>';
   }
 
@@ -1341,8 +1400,11 @@
     if (editingId) {
       toast('수정해서 저장했어요');
     } else {
-      var found = saved.tradeType === 'wanted' ? 0 : matchesForListing(saved.id).length;
-      toast(found ? '카세트를 올렸어요! 잘 맞는 구해요 글이 ' + found + '건 있어요' : '카세트를 올렸어요');
+      var found = matchesForListing(saved.id).length;
+      var wanted = saved.tradeType === 'wanted';
+      toast(found
+        ? (wanted ? '찾는 약을 올렸어요! 잘 맞는 매물이 ' + found + '건 있어요' : '카세트를 올렸어요! 잘 맞는 구해요 글이 ' + found + '건 있어요')
+        : (wanted ? '찾는 약을 올렸어요' : '카세트를 올렸어요'));
       resetFilters(true);
       ui.equip = 'all';
       ui.view = 'list';
@@ -2533,8 +2595,11 @@
         return;
       }
       var id = created && created.id;
-      var found = (data.tradeType === 'wanted' || !id) ? 0 : matchesForListing(id).length;
-      toast(found ? '카세트를 올렸어요! 잘 맞는 구해요 글이 ' + found + '건 있어요' : '카세트를 올렸어요');
+      var found = id ? matchesForListing(id).length : 0;
+      var wanted = data.tradeType === 'wanted';
+      toast(found
+        ? (wanted ? '찾는 약을 올렸어요! 잘 맞는 매물이 ' + found + '건 있어요' : '카세트를 올렸어요! 잘 맞는 구해요 글이 ' + found + '건 있어요')
+        : (wanted ? '찾는 약을 올렸어요' : '카세트를 올렸어요'));
       resetFilters(true);
       ui.equip = 'all';
       ui.view = 'list';
@@ -2552,6 +2617,11 @@
       badge.innerHTML = '<i></i>공용 연결됨';
       badge.title = '약사님들과 함께 보는 공용 데이터예요';
     }
+    // 공용 연결(실전) 모드에서는 체험판 안내 문구와 '예시 데이터 되돌리기' 버튼을 숨기고 버전 표시만 남깁니다
+    var footNote = $('#footerDemoNote');
+    if (footNote) footNote.hidden = true;
+    var footReset = $('#footerResetBtn');
+    if (footReset) footReset.hidden = true;
     var banner = $('.beta-banner p');
     if (banner) {
       banner.innerHTML = '<strong>공용 베타</strong> · ' + esc(DB.groupName) + ' 약사님들과 실시간으로 함께 보고 있어요 · 연락처는 작성자 승인 후에 열려요';
