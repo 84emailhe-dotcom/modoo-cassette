@@ -8,6 +8,8 @@
 
   var SEED = window.CASSETTE_SEED;
   var STORAGE_KEY = 'modoo-cassette-v1';
+  var DB = window.CassetteDB || null;
+  var REMOTE = !!(DB && DB.isRemote && DB.isRemote());
 
   /* ---------- 작은 도우미 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -136,6 +138,8 @@
   }
 
   function loadState() {
+    // 공용 DB 모드에서는 서버에서 받아오기 전까지 빈 상태로 시작
+    if (REMOTE) return { v: 2, listings: [], requests: {}, inboxRequests: [], reports: [], beta: { verified: false } };
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return freshState();
@@ -157,6 +161,7 @@
   }
 
   function saveState() {
+    if (REMOTE) return true;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       return true;
@@ -316,7 +321,7 @@
     if (hasFilter()) {
       text = '조건에 맞는 카세트 ' + count + '개';
     } else if (ui.equip === 'all') {
-      text = '예시 카세트 ' + count + '개';
+      text = (REMOTE ? '카세트 ' : '예시 카세트 ') + count + '개';
     } else {
       text = equipShort(ui.equip) + ' 카세트 ' + count + '개';
     }
@@ -544,7 +549,7 @@
         '<button type="button" class="btn btn-ghost" data-action="reject-request" data-key="' + escAttr(key) + '">거절</button>';
       note = '승인해야만 요청자에게 연락처가 열려요.';
     } else if (st === 'approved') {
-      actions = '<button type="button" class="btn btn-primary" data-action="view-target" data-key="' + escAttr(key) + '">요청자 화면 보기</button>' +
+      actions = (REMOTE ? '' : '<button type="button" class="btn btn-primary" data-action="view-target" data-key="' + escAttr(key) + '">요청자 화면 보기</button>') +
         '<button type="button" class="btn btn-ghost" data-action="revoke-request" data-key="' + escAttr(key) + '">승인 취소</button>';
       note = '요청자에게 연락처(오픈카톡/전화번호)가 열렸어요.';
     } else {
@@ -570,16 +575,29 @@
 
   function renderInbox() {
     var pending = [], approved = [], rejected = [];
-    Object.keys(state.requests).forEach(function (key) {
-      var req = state.requests[key];
-      var t = targetOf(key);
-      if (!t.item || !req) return;
-      var st = req.status || 'pending';
-      var e = { key: key, req: req, item: t.item, st: st };
-      if (st === 'pending') pending.push(e);
-      else if (st === 'approved') approved.push(e);
-      else rejected.push(e);
-    });
+    if (REMOTE) {
+      // 공용 DB 모드: 내가 받은 요청(다른 약사님이 내 매물에 보낸 것)
+      state.inboxRequests.forEach(function (r) {
+        var item = state.listings.find(function (l) { return l.id === r.listingId; });
+        if (!item) return;
+        var st = r.status || 'pending';
+        var e = { key: 'req:' + r.id, req: r, item: item, st: st };
+        if (st === 'pending') pending.push(e);
+        else if (st === 'approved') approved.push(e);
+        else rejected.push(e);
+      });
+    } else {
+      Object.keys(state.requests).forEach(function (key) {
+        var req = state.requests[key];
+        var t = targetOf(key);
+        if (!t.item || !req) return;
+        var st = req.status || 'pending';
+        var e = { key: key, req: req, item: t.item, st: st };
+        if (st === 'pending') pending.push(e);
+        else if (st === 'approved') approved.push(e);
+        else rejected.push(e);
+      });
+    }
     pending.sort(function (a, b) { return new Date(b.req.at) - new Date(a.req.at); });
     approved.sort(function (a, b) { return new Date(b.req.approvedAt || b.req.at) - new Date(a.req.approvedAt || a.req.at); });
     rejected.sort(function (a, b) { return new Date(b.req.at) - new Date(a.req.at); });
@@ -670,6 +688,11 @@
 
   /* ---------- 연락처 / 요청 영역 ---------- */
   function targetOf(key) {
+    if (REMOTE && key.indexOf('req:') === 0) {
+      var r = state.inboxRequests.find(function (x) { return x.id === key.slice(4); });
+      var item = r ? (state.listings.find(function (l) { return l.id === r.listingId; }) || null) : null;
+      return { kind: 'req', item: item, req: r || null };
+    }
     if (key.indexOf('listing:') !== 0) return { kind: 'listing', item: null };
     var id = key.slice(8);
     return { kind: 'listing', item: state.listings.find(function (l) { return l.id === id; }) || null };
@@ -718,20 +741,24 @@
       '<button type="button" class="btn btn-ghost" data-action="cancel-request">취소</button>' +
       '<button type="button" class="btn btn-primary" data-action="submit-request" data-key="' + escAttr(key) + '">' + label + '</button>' +
       '</div>' +
-      '<p class="rf-note">예시 버전이라 실제로 전송되지는 않고, 이 기기 안에서 승인 흐름을 체험할 수 있어요.</p>' +
+      '<p class="rf-note">' + (REMOTE ? '요청 메모가 작성자에게 전달돼요. 승인 전에는 연락처가 보이지 않아요.' : '예시 버전이라 실제로 전송되지는 않고, 이 기기 안에서 승인 흐름을 체험할 수 있어요.') + '</p>' +
       '</div>';
   }
 
   function pendingHTML(key, req) {
+    // 체험판에서만 '작성자 승인 체험하기' 버튼을 보여 줍니다 (공용 DB 모드에선 실제 작성자가 승인)
+    var demo = REMOTE ? '' :
+      '<div class="pending-actions">' +
+      '<button type="button" class="btn btn-primary" data-action="open-inbox" data-key="' + escAttr(key) + '"><svg aria-hidden="true"><use href="#i-check"/></svg>작성자 승인 체험하기</button>' +
+      '</div>' +
+      '<p class="rf-note">데모용: 승인함에서 <b>연락처 공개 승인</b>을 눌러야 요청자에게 연락처가 열려요.</p>';
+    var liveNote = REMOTE ? '<p class="rf-note">작성자가 승인하면 이 화면에 연락처가 열려요. 승인되면 잠시 뒤 자동으로 보여요.</p>' : '';
     return '<div class="pending-box">' +
       '<span class="pending-icon"><svg aria-hidden="true"><use href="#i-clock"/></svg></span>' +
       '<strong>요청을 접수했어요 · 작성자 승인을 기다리고 있어요</strong>' +
       '<p>작성자가 <b>연락처 공개</b>를 승인하면 여기에 오픈카톡 링크(또는 전화번호)가 열려요.</p>' +
       (req.memo ? '<div class="req-memo"><b>내가 남긴 메모</b><br>' + esc(req.memo) + '</div>' : '') +
-      '<div class="pending-actions">' +
-      '<button type="button" class="btn btn-primary" data-action="open-inbox" data-key="' + escAttr(key) + '"><svg aria-hidden="true"><use href="#i-check"/></svg>작성자 승인 체험하기</button>' +
-      '</div>' +
-      '<p class="rf-note">데모용: 승인함에서 <b>연락처 공개 승인</b>을 눌러야 요청자에게 연락처가 열려요.</p>' +
+      demo + liveNote +
       '</div>';
   }
 
@@ -764,21 +791,31 @@
       '</div>' +
       '</div>' +
       (req.memo ? '<div class="req-memo"><b>내가 남긴 메모</b><br>' + esc(req.memo) + '</div>' : '') +
-      '<p class="demo-note">※ 예시 데이터라 실제 연락처가 아니에요. 작성자 승인이 확인되어 이 화면에서만 보여요.</p>' +
+      '<p class="demo-note">' + (REMOTE ? '※ 작성자 승인이 확인된 분에게만 이 화면에서 보여요. 다른 곳으로 옮겨 적지 마세요.' : '※ 예시 데이터라 실제 연락처가 아니에요. 작성자 승인이 확인되어 이 화면에서만 보여요.') + '</p>' +
       '</div>';
   }
 
   function requestAreaHTML(key) {
     var t = targetOf(key);
     if (!t.item) return '';
+    if (ui.reqOpenKey === key) return requestFormHTML(key);
     var req = state.requests[key];
     if (req) {
       var st = req.status || 'pending';
-      if (st === 'approved') return revealedHTML(key, t, req);
+      if (st === 'approved') {
+        // 공용 DB 모드: 승인됐어도 거래가 끝나면 서버가 연락처를 닫습니다(RLS)
+        if (REMOTE && !t.item.contactValue) {
+          return '<div class="locked-box">' +
+            '<span class="lock-circle"><svg aria-hidden="true"><use href="#i-lock"/></svg></span>' +
+            '<strong>거래가 끝나 연락처가 닫혔어요</strong>' +
+            '<p>승인했던 요청이지만 매물이 거래 완료 또는 등록 취소 상태라 연락처가 더 이상 보이지 않아요. 다시 거래 중이 되면 열려요.</p>' +
+            '</div>';
+        }
+        return revealedHTML(key, t, req);
+      }
       if (st === 'rejected') return rejectedHTML(key, req);
       return pendingHTML(key, req);
     }
-    if (ui.reqOpenKey === key) return requestFormHTML(key);
     return lockedBoxHTML(key);
   }
 
@@ -1222,6 +1259,7 @@
     };
 
     var editingId = ui.editingId;
+    if (REMOTE) { submitFormRemote(data, editingId); return; }
     var saved;
     if (editingId) {
       var existing = state.listings.find(function (x) { return x.id === editingId; });
@@ -1333,6 +1371,20 @@
   function submitRequest(key) {
     var memoEl = findMemoInput(key);
     var memo = memoEl ? memoEl.value.trim().slice(0, 160) : '';
+    if (REMOTE) {
+      var existing = state.requests[key];
+      // 거절 뒤 다시 요청이면 기존 요청을 지우고 새 요청(pending)으로 올립니다
+      DB.submitRequest(key.slice(8), memo, existing && existing.id).then(function () {
+        ui.reqOpenKey = null;
+        return refreshRemote();
+      }).then(function () {
+        renderAll();
+        rerenderActiveSheet();
+        toast('요청을 보냈어요. 작성자가 승인하면 연락처가 열려요.');
+        scrollPendingIntoView();
+      }).catch(function (e) { toast(remoteErr(e)); });
+      return;
+    }
     state.requests[key] = { memo: memo, at: new Date().toISOString(), status: 'pending' };
     saveState();
     ui.reqOpenKey = null;
@@ -1343,8 +1395,10 @@
   }
 
   function retryRequest(key) {
-    delete state.requests[key];
-    saveState();
+    if (!REMOTE) {
+      delete state.requests[key];
+      saveState();
+    }
     ui.reqOpenKey = key;
     renderAll();
     rerenderActiveSheet();
@@ -1352,7 +1406,27 @@
     if (ta) ta.focus({ preventScroll: true });
   }
 
+  function findInboxRequest(key) {
+    if (key.indexOf('req:') === 0) {
+      var rid = key.slice(4);
+      return state.inboxRequests.find(function (x) { return x.id === rid; }) || null;
+    }
+    return state.requests[key] || null;
+  }
+
+  function changeRequestStatusRemote(key, status, okMsg) {
+    var r = findInboxRequest(key);
+    if (!r || !r.id) return;
+    DB.setRequestStatus(r.id, status).then(function () {
+      return refreshRemote();
+    }).then(function () {
+      rerenderActiveSheet();
+      toast(okMsg);
+    }).catch(function (e) { toast(remoteErr(e)); });
+  }
+
   function approveRequest(key) {
+    if (REMOTE) { changeRequestStatusRemote(key, 'approved', '연락처 공개를 승인했어요. 요청자에게 연락처가 열렸어요.'); return; }
     var r = state.requests[key];
     if (!r) return;
     r.status = 'approved';
@@ -1364,6 +1438,7 @@
   }
 
   function rejectRequest(key) {
+    if (REMOTE) { changeRequestStatusRemote(key, 'rejected', '요청을 거절했어요. 연락처는 열리지 않아요.'); return; }
     var r = state.requests[key];
     if (!r) return;
     r.status = 'rejected';
@@ -1375,6 +1450,7 @@
   }
 
   function revokeRequest(key) {
+    if (REMOTE) { changeRequestStatusRemote(key, 'pending', '승인을 취소했어요. 요청자는 다시 승인 대기가 돼요.'); return; }
     var r = state.requests[key];
     if (!r) return;
     r.status = 'pending';
@@ -1408,6 +1484,15 @@
   function setStatus(id, status) {
     var l = state.listings.find(function (x) { return x.id === id; });
     if (!l || !STATUS_LABEL[status]) return;
+    if (REMOTE) {
+      DB.setListingStatus(id, status).then(function () {
+        return refreshRemote();
+      }).then(function () {
+        if (ui.sheet === 'detail' && ui.detailId === id) renderDetail();
+        toast('거래 상태를 "' + statusLabel(status) + '"(으)로 바꿨어요');
+      }).catch(function (e) { toast(remoteErr(e)); });
+      return;
+    }
     l.status = status;
     saveState();
     renderAll();
@@ -1418,6 +1503,16 @@
   function toggleDone(id) {
     var l = state.listings.find(function (x) { return x.id === id; });
     if (!l) return;
+    if (REMOTE) {
+      var nextStatus = l.status === 'done' ? 'active' : 'done';
+      DB.setListingStatus(id, nextStatus).then(function () {
+        return refreshRemote();
+      }).then(function () {
+        rerenderActiveSheet();
+        toast(nextStatus === 'done' ? '거래완료로 표시했어요' : '다시 거래 중으로 바꿨어요');
+      }).catch(function (e) { toast(remoteErr(e)); });
+      return;
+    }
     l.status = l.status === 'done' ? 'active' : 'done';
     saveState();
     renderAll();
@@ -1448,7 +1543,7 @@
       '<button type="button" class="btn btn-ghost" data-action="close-sheet">취소</button>' +
       '<button type="button" class="btn btn-primary" data-action="submit-report" data-id="' + escAttr(l.id) + '">' + (isAsk ? '문의 접수' : '신고 접수') + '</button>' +
       '</div>' +
-      '<p class="rf-note">지금은 베타 데모라 실제로 전송되지 않고, 이 기기에만 기록돼요. 정식 오픈 때 운영자에게 전달되도록 준비 중이에요.</p>' +
+      '<p class="rf-note">' + (REMOTE ? '접수한 내용은 운영자만 확인해요. 다른 사람에게는 보이지 않아요.' : '지금은 베타 데모라 실제로 전송되지 않고, 이 기기에만 기록돼요. 정식 오픈 때 운영자에게 전달되도록 준비 중이에요.') + '</p>' +
       '</div>';
   }
 
@@ -1460,6 +1555,14 @@
     var memoEl = $('#reportMemo');
     var memo = memoEl ? memoEl.value.trim().slice(0, 200) : '';
     var isAsk = ui.reportMode === 'ask';
+    if (REMOTE) {
+      DB.createReport({ listing_id: id, kind: ui.reportMode || 'report', reason: reason, memo: memo }).then(function () {
+        closeSheet();
+        openDetail(id);
+        toast(isAsk ? '운영자 문의를 접수했어요' : '신고를 접수했어요');
+      }).catch(function (e) { toast(remoteErr(e)); });
+      return;
+    }
     if (!Array.isArray(state.reports)) state.reports = [];
     state.reports.push({ id: 'r-' + Date.now().toString(36), listingId: id, mode: ui.reportMode || 'report', reason: reason, memo: memo, at: new Date().toISOString() });
     saveState();
@@ -1477,6 +1580,16 @@
       okText: '삭제하기',
       danger: true,
       onOk: function () {
+        if (REMOTE) {
+          DB.deleteListing(id, l.photoPaths || []).then(function () {
+            return refreshRemote();
+          }).then(function () {
+            if (ui.sheet === 'detail' && ui.detailId === id) closeSheet();
+            renderAll();
+            toast('삭제했어요');
+          }).catch(function (e) { toast(remoteErr(e)); });
+          return;
+        }
         state.listings = state.listings.filter(function (x) { return x.id !== id; });
         delete state.requests['listing:' + id];
         saveState();
@@ -1541,16 +1654,24 @@
   function renderBetaSheet() {
     var verified = !!(state.beta && state.beta.verified);
     var body = $('#betaBody');
+    var account = '';
+    if (REMOTE) {
+      var u = DB.getUser();
+      account = '<div class="cassette-auth-account">' + esc(DB.groupName) + ' 그룹 · 로그인됨' +
+        '<b>' + esc((u && u.email) || '이메일 정보 없음') + '</b>' +
+        '<span>초대 인증: ' + (verified ? '완료' : '아직 안 함') + '</span></div>' +
+        '<button type="button" class="btn btn-ghost btn-block" data-action="sign-out" style="margin-bottom:12px">로그아웃</button>';
+    }
     if (verified) {
-      body.innerHTML = '<div class="beta-done">' +
+      body.innerHTML = account + '<div class="beta-done">' +
         '<span class="beta-done-icon"><svg aria-hidden="true"><use href="#i-check"/></svg></span>' +
         '<strong>베타 인증이 완료됐어요</strong>' +
-        '<p>휴베이스 멤버 베타로 둘러보고 있어요. 인증한 기기에서는 다음에도 인증된 상태로 보여요.</p>' +
+        '<p>' + (REMOTE ? esc(DB.groupName) + ' 그룹 베타 회원이에요. 다른 기기에서도 같은 이메일로 로그인하면 이어져요.' : '휴베이스 멤버 베타로 둘러보고 있어요. 인증한 기기에서는 다음에도 인증된 상태로 보여요.') + '</p>' +
         '<button type="button" class="btn btn-primary btn-block" data-action="close-sheet">둘러보기</button>' +
         '</div>';
       return;
     }
-    body.innerHTML =
+    body.innerHTML = account +
       '<div class="beta-intro">' +
       '<span class="beta-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.2-2.9 7.4-7 9.5-4.1-2.1-7-5.3-7-9.5V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
       '<div><strong>휴베이스 멤버 베타 초대 코드</strong>' +
@@ -1563,13 +1684,33 @@
       '<button type="submit" class="btn btn-primary btn-block">인증하기</button>' +
       '</form>' +
       '<button type="button" class="btn btn-ghost btn-block beta-skip" data-action="close-sheet">미리보기 건너뛰기</button>' +
-      '<p class="beta-demo-note">예시 코드는 <b>HUBASE</b> 또는 <b>261225</b>예요. (대소문자 구분 없음)</p>';
+      '<p class="beta-demo-note">' + (REMOTE ? '초대 코드는 운영자에게 받아 적어 주세요. (대소문자 구분 없음)' : '예시 코드는 <b>HUBASE</b> 또는 <b>261225</b>예요. (대소문자 구분 없음)') + '</p>';
   }
 
   function submitBeta() {
     var input = $('#betaCode');
     var err = $('#betaError');
     var code = (input && input.value ? input.value : '').trim().toUpperCase();
+    if (REMOTE) {
+      if (!code) {
+        if (err) { err.textContent = '초대 코드를 입력해 주세요.'; err.hidden = false; }
+        if (input) input.focus();
+        return;
+      }
+      if (err) err.hidden = true;
+      DB.verifyInviteCode(code).then(function (ok) {
+        if (ok) {
+          return refreshRemote().then(function () {
+            renderBetaBadge();
+            renderBetaSheet();
+            toast('베타 인증이 완료됐어요');
+          });
+        }
+        if (err) { err.textContent = '코드가 맞지 않아요. 초대 코드를 다시 확인해 주세요.'; err.hidden = false; }
+        if (input) input.focus();
+      }).catch(function (e) { toast(remoteErr(e)); });
+      return;
+    }
     if (SEED.betaCodes.indexOf(code) !== -1) {
       state.beta = { verified: true, code: code, at: new Date().toISOString() };
       saveState();
@@ -1616,6 +1757,15 @@
       case 'view-target': viewTargetAsRequester(key); break;
       case 'go-list': setView('list'); break;
       case 'open-beta': renderBetaSheet(); openSheet('beta'); break;
+      case 'sign-out':
+        if (REMOTE && DB) {
+          DB.signOut().then(function () {
+            applyRemoteData(null);
+            renderAll();
+            DB.showLoginGate({});
+          });
+        }
+        break;
       case 'pick-photo': ui.detailPhotoIdx = Number(el.dataset.idx) || 0; renderDetail(); break;
       case 'remove-form-photo':
         ui.formPhotos.splice(Number(el.dataset.idx), 1);
@@ -1809,11 +1959,193 @@
     submitForm();
   });
 
+  /* ---------- Supabase 공용 DB 모드 (js/config.js 값이 채워졌을 때만 동작) ---------- */
+  function remoteErr(e) {
+    return (e && e.message) ? e.message : '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+  }
+
+  function toDbPayload(data) {
+    return {
+      trade_type: data.tradeType,
+      equipment: data.equipment,
+      size: data.size,
+      drug_name: data.drugName,
+      ingredient: data.ingredient || '',
+      code: data.code || '',
+      condition: data.condition || '',
+      cleaning: data.cleaning || '',
+      purpose: data.purpose || '',
+      compat: data.compat || '',
+      dim_w: data.dimW, dim_d: data.dimD, dim_h: data.dimH,
+      price: data.price,
+      want_drug: data.wantDrug || '',
+      region: data.region,
+      shipping: !!data.shipping,
+      memo: data.memo || ''
+    };
+  }
+
+  function fromRow(row, uid, contactMap, urlMap) {
+    var paths = Array.isArray(row.photo_urls) ? row.photo_urls.slice() : [];
+    var photos = paths.map(function (p) { return (urlMap && urlMap[p]) || p; });
+    var l = {
+      id: row.id,
+      owner_id: row.owner_id,
+      mine: row.owner_id === uid,
+      status: row.status || 'active',
+      equipment: row.equipment,
+      size: row.size,
+      drugName: row.drug_name,
+      ingredient: row.ingredient || '',
+      code: row.code || '',
+      condition: row.condition || '',
+      cleaning: row.cleaning || '',
+      purpose: row.purpose || '',
+      compat: row.compat || '',
+      dimW: row.dim_w, dimD: row.dim_d, dimH: row.dim_h,
+      tradeType: row.trade_type,
+      price: row.price,
+      wantDrug: row.want_drug || '',
+      region: row.region,
+      shipping: !!row.shipping,
+      photos: photos,
+      photoPaths: paths,
+      memo: row.memo || '',
+      createdAt: row.created_at,
+      contactType: '',
+      contactValue: ''
+    };
+    var c = contactMap && contactMap[l.id];
+    if (c) { l.contactType = c.contact_type; l.contactValue = c.contact_value; }
+    return l;
+  }
+
+  function applyRemoteData(data) {
+    if (!data || !data.signedIn) {
+      state.listings = [];
+      state.requests = {};
+      state.inboxRequests = [];
+      state.profile = null;
+      state.beta = { verified: false };
+      return;
+    }
+    var uid = data.user.id;
+    var contactMap = {};
+    (data.contacts || []).forEach(function (c) { contactMap[c.listing_id] = c; });
+    state.profile = data.profile || null;
+    state.beta = { verified: !!(data.profile && data.profile.invite_verified) };
+    state.listings = (data.listings || []).map(function (row) { return fromRow(row, uid, contactMap, data.photoUrlMap); });
+    state.requests = {};
+    (data.myRequests || []).forEach(function (r) {
+      state.requests['listing:' + r.listing_id] = {
+        id: r.id, memo: r.memo || '', at: r.created_at, status: r.status, approvedAt: r.responded_at || null
+      };
+    });
+    state.inboxRequests = (data.incomingRequests || []).map(function (r) {
+      return { id: r.id, listingId: r.listing_id, memo: r.memo || '', at: r.created_at, status: r.status, approvedAt: r.responded_at || null };
+    });
+  }
+
+  function refreshRemote() {
+    if (!REMOTE) return Promise.resolve(null);
+    return DB.loadWorkspace().then(function (data) {
+      applyRemoteData(data);
+      renderAll();
+      if (ui.sheet === 'detail') renderDetail();
+      return data;
+    });
+  }
+
+  function bootRemote() {
+    return DB.init().then(function (res) {
+      if (res && res.signedIn) {
+        DB.hideLoginGate();
+        return refreshRemote().catch(function (e) { toast(remoteErr(e)); });
+      }
+      applyRemoteData(null);
+      renderAll();
+      DB.showLoginGate({ error: (res && res.error) || '' });
+    }).catch(function (e) {
+      applyRemoteData(null);
+      renderAll();
+      DB.showLoginGate({ error: remoteErr(e) });
+    });
+  }
+
+  function submitFormRemote(data, editingId) {
+    var btn = $('#formSubmitBtn');
+    if (btn) btn.disabled = true;
+    var payload = toDbPayload(data);
+    var contact = { contact_type: data.contactType, contact_value: data.contactValue };
+    var job = editingId
+      ? DB.updateListing(editingId, payload, contact, data.photos)
+      : DB.createListing(payload, contact, data.photos);
+    job.then(function (created) {
+      return refreshRemote().then(function () { return created; });
+    }).then(function (created) {
+      if (btn) btn.disabled = false;
+      closeSheet();
+      if (editingId) {
+        toast('수정해서 저장했어요');
+        return;
+      }
+      var id = created && created.id;
+      var found = (data.tradeType === 'wanted' || !id) ? 0 : matchesForListing(id).length;
+      toast(found ? '카세트를 올렸어요! 잘 맞는 구해요 글이 ' + found + '건 있어요' : '카세트를 올렸어요');
+      resetFilters(true);
+      ui.equip = 'all';
+      ui.view = 'list';
+      renderAll();
+      window.scrollTo(0, 0);
+    }).catch(function (e) {
+      if (btn) btn.disabled = false;
+      toast(remoteErr(e));
+    });
+  }
+
+  function applyRemoteChrome() {
+    var badge = $('.demo-badge');
+    if (badge) {
+      badge.innerHTML = '<i></i>공용 연결됨';
+      badge.title = '약사님들과 함께 보는 공용 데이터예요';
+    }
+    var banner = $('.beta-banner p');
+    if (banner) {
+      banner.innerHTML = '<strong>공용 베타</strong> · ' + esc(DB.groupName) + ' 약사님들과 실시간으로 함께 보고 있어요 · 연락처는 작성자 승인 후에 열려요';
+    }
+    var warn = $('.form-warn');
+    if (warn) warn.textContent = '올린 내용은 ' + DB.groupName + ' 약사님 모두에게 보여요';
+    var notice = $('.form-notice');
+    if (notice) notice.textContent = '연락처는 요청 후 작성자가 승인한 분에게만 열려요.';
+  }
+
   /* ---------- 초기화 ---------- */
   function init() {
     $('#drugList').innerHTML = SEED.drugs.map(function (d) {
       return '<option value="' + escAttr(d.name) + '">' + esc(d.ingredient) + '</option>';
     }).join('');
+
+    if (REMOTE) {
+      applyRemoteChrome();
+      DB.onAuthChange(function () {
+        bootRemote();
+      });
+      bootRemote();
+      // 다른 약사님이 올린 매물·승인 변경을 25초마다 조용히 다시 받아옵니다
+      window.setInterval(function () {
+        if (document.visibilityState === 'hidden') return;
+        if (!DB.getUser()) return;
+        var ae = document.activeElement;
+        if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+        refreshRemote().catch(function () { /* 조용히 넘어감 */ });
+      }, 25000);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && DB.getUser()) {
+          refreshRemote().catch(function () { /* 조용히 넘어감 */ });
+        }
+      });
+      return;
+    }
 
     syncFilterUI();
     renderAll();

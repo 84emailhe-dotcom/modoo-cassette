@@ -1,12 +1,14 @@
 /* 모두의 카세트 — 기본 서비스 워커
    같은 주소(same-origin)의 GET 요청만 다루고, 네트워크를 먼저 시도한 뒤
    실패하면 캐시에 저장해 둔 파일로 보여 줍니다. */
-const CACHE_NAME = 'modoo-cassette-v4';
+const CACHE_NAME = 'modoo-cassette-v6';
 const PRECACHE = [
   './',
   './index.html',
   './css/styles.css',
   './js/seed.js',
+  './js/config.js',
+  './js/db-adapter.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
