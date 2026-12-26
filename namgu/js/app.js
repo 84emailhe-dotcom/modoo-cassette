@@ -655,6 +655,7 @@
   var SHEETS = ['detailSheet', 'formSheet', 'requestSheet', 'betaSheet', 'guideSheet', 'reportSheet'];
 
   function openSheet(name) {
+    acClose();
     ui.sheet = name;
     ui.reqOpenKey = null;
     SHEETS.forEach(function (id) {
@@ -666,6 +667,7 @@
   }
 
   function closeSheet() {
+    acClose();
     if (ui.sheet === 'guide' && ui.guideReturn === 'form') {
       ui.guideReturn = null;
       ui.sheet = 'form';
@@ -1779,6 +1781,287 @@
     }
   }
 
+  /* ---------- 약품명 자동완성 (심평원 공개 의약품 마스터 약품명 목록) ----------
+     - 입력창에 포커스하거나 글자를 입력할 때 data/drug_names.json 을 한 번만 지연 로딩합니다.
+     - 앞부분 일치 → 부분 일치 순으로 최대 20개, 목록은 숫자 자연 정렬(10 → 20 → 40 → 80)입니다.
+     - 목록에 없는 약품명이나 '협의' 같은 자유 입력도 그대로 저장됩니다. (값을 강제로 바꾸지 않음) */
+  var DRUG_AC_MAX = 20;
+  var drugIndex = null;        // [{ n: 원문, k: 공백 제거 소문자 }]
+  var drugNamesPromise = null;
+  var drugNamesFailed = false;
+  var drugAc = { listEl: null, input: null, items: [], active: -1, suppress: false, lastPickAt: 0 };
+
+  function drugNamesSrc() {
+    var meta = document.querySelector('meta[name="drug-names-src"]');
+    return (meta && meta.getAttribute('content')) || './data/drug_names.json';
+  }
+
+  function acNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ''); }
+
+  function loadDrugNames() {
+    if (drugIndex) return Promise.resolve(drugIndex);
+    if (drugNamesPromise) return drugNamesPromise;
+    if (location.protocol === 'file:') {
+      // 파일로 바로 열면 브라우저가 JSON 읽기를 막으므로 시도하지 않습니다 (직접 입력은 그대로 가능)
+      drugNamesFailed = true;
+      return Promise.resolve(null);
+    }
+    drugNamesPromise = fetch(drugNamesSrc(), { cache: 'force-cache' })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '?'));
+        return res.json();
+      })
+      .then(function (arr) {
+        var names = (Array.isArray(arr) ? arr : []).filter(function (n) { return typeof n === 'string' && n; });
+        drugIndex = names.map(function (n) { return { n: n, k: acNorm(n) }; });
+        drugNamesFailed = false;
+        return drugIndex;
+      })
+      .catch(function () {
+        drugNamesFailed = true;
+        drugNamesPromise = null;
+        return null;
+      });
+    return drugNamesPromise;
+  }
+
+  function drugSearch(q) {
+    var key = acNorm(q);
+    if (!key || !drugIndex) return [];
+    var pre = [], mid = [];
+    for (var i = 0; i < drugIndex.length; i++) {
+      if (pre.length >= DRUG_AC_MAX && mid.length >= DRUG_AC_MAX) break;
+      var it = drugIndex[i];
+      var at = it.k.indexOf(key);
+      if (at === 0) { if (pre.length < DRUG_AC_MAX) pre.push(it.n); }
+      else if (at > 0) { if (mid.length < DRUG_AC_MAX) mid.push(it.n); }
+    }
+    return pre.concat(mid).slice(0, DRUG_AC_MAX);
+  }
+
+  function acHighlight(name, key) {
+    var lower = name.toLowerCase();
+    var at = lower.indexOf(key);
+    if (at !== -1) {
+      return esc(name.slice(0, at)) + '<b>' + esc(name.slice(at, at + key.length)) + '</b>' + esc(name.slice(at + key.length));
+    }
+    // 원문에 공백이 있어 '공백 빼고' 일치한 경우: 정규화 위치를 원문 위치로 되돌립니다
+    var map = [], normed = '';
+    for (var i = 0; i < name.length; i++) {
+      var ch = name.charAt(i);
+      if (/\s/.test(ch)) continue;
+      normed += ch.toLowerCase();
+      map.push(i);
+    }
+    var p = normed.indexOf(key);
+    if (p === -1) return esc(name);
+    var s = map[p], e = map[p + key.length - 1] + 1;
+    return esc(name.slice(0, s)) + '<b>' + esc(name.slice(s, e)) + '</b>' + esc(name.slice(e));
+  }
+
+  function acEnsureList() {
+    if (drugAc.listEl) return drugAc.listEl;
+    var ul = document.createElement('ul');
+    ul.id = 'drugAcList';
+    ul.className = 'ac-list';
+    ul.setAttribute('role', 'listbox');
+    ul.setAttribute('aria-label', '약품명 추천 목록');
+    ul.hidden = true;
+    document.body.appendChild(ul);
+    // 손가락으로 눌러도 입력창 포커스(키보드)가 풀리지 않게 pointerdown에서 바로 고릅니다
+    ul.addEventListener('pointerdown', function (e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      var li = e.target && e.target.closest ? e.target.closest('.ac-item') : null;
+      if (!li || li.getAttribute('data-pick') !== '1') return;
+      e.preventDefault();
+      acPick(li.getAttribute('data-value') || '');
+    });
+    drugAc.listEl = ul;
+    return ul;
+  }
+
+  function acClose() {
+    if (drugAc.listEl) drugAc.listEl.hidden = true;
+    drugAc.items = [];
+    drugAc.active = -1;
+    if (drugAc.input) drugAc.input.setAttribute('aria-expanded', 'false');
+  }
+
+  function acPosition() {
+    var ul = drugAc.listEl, input = drugAc.input;
+    if (!ul || ul.hidden || !input) return;
+    var r = input.getBoundingClientRect();
+    var vh = window.innerHeight || document.documentElement.clientHeight;
+    var vw = window.innerWidth || document.documentElement.clientWidth;
+    if (!r.width || !r.height || r.bottom < 0 || r.top > vh || input.closest('[hidden]')) { acClose(); return; }
+    var gap = 6, edge = 8;
+    var width = Math.min(r.width, vw - edge * 2);
+    var left = Math.min(Math.max(r.left, edge), Math.max(edge, vw - edge - width));
+    var below = vh - r.bottom - gap - edge;
+    var above = r.top - gap - edge;
+    var openUp = below < 200 && above > below;
+    var room = openUp ? above : below;
+    var maxH = Math.min(380, Math.max(140, room));
+    ul.style.width = width + 'px';
+    ul.style.left = left + 'px';
+    ul.style.maxHeight = maxH + 'px';
+    if (openUp) {
+      ul.style.top = 'auto';
+      ul.style.bottom = Math.max(edge, vh - r.top + gap) + 'px';
+    } else {
+      ul.style.bottom = 'auto';
+      ul.style.top = Math.max(edge, r.bottom + gap) + 'px';
+    }
+  }
+
+  function acRenderNote(text) {
+    var ul = acEnsureList();
+    var input = drugAc.input;
+    drugAc.items = [];
+    drugAc.active = -1;
+    ul.innerHTML = '<li class="ac-item is-note">' + esc(text) + '</li>';
+    ul.hidden = false;
+    if (input) input.setAttribute('aria-expanded', 'true');
+    acPosition();
+  }
+
+  function acRender() {
+    var input = drugAc.input;
+    if (!input) return;
+    var q = input.value.trim();
+    if (drugAc.suppress || !q || input.closest('[hidden]')) { acClose(); return; }
+    if (!drugIndex) {
+      if (drugNamesFailed) {
+        acRenderNote(location.protocol === 'file:'
+          ? '약품 자동완성은 웹 주소로 열었을 때 사용할 수 있어요. 직접 입력해 주세요.'
+          : '약품 목록을 불러오지 못했어요. 직접 입력해 주세요.');
+        return;
+      }
+      acRenderNote('약품 목록을 불러오는 중…');
+      loadDrugNames().then(function () {
+        if (drugAc.input === input && document.activeElement === input && input.value.trim()) acRender();
+      });
+      return;
+    }
+    var hits = drugSearch(q);
+    if (!hits.length) {
+      acRenderNote('일치하는 약품명이 없어요. 그대로 입력해도 저장돼요.');
+      return;
+    }
+    var key = acNorm(q);
+    var ul = acEnsureList();
+    drugAc.items = hits;
+    drugAc.active = -1;
+    ul.innerHTML = hits.map(function (name) {
+      return '<li class="ac-item" role="option" aria-selected="false" data-pick="1" data-value="' + escAttr(name) + '">' + acHighlight(name, key) + '</li>';
+    }).join('');
+    ul.scrollTop = 0;
+    ul.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    acPosition();
+  }
+
+  function acSetActive(idx) {
+    var ul = drugAc.listEl;
+    if (!ul || ul.hidden) return;
+    var nodes = ul.querySelectorAll('.ac-item[data-pick="1"]');
+    if (!nodes.length) return;
+    var n = nodes.length;
+    drugAc.active = ((idx % n) + n) % n;
+    for (var i = 0; i < n; i++) {
+      var on = i === drugAc.active;
+      nodes[i].classList.toggle('is-active', on);
+      nodes[i].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    if (nodes[drugAc.active].scrollIntoView) nodes[drugAc.active].scrollIntoView({ block: 'nearest' });
+  }
+
+  function acPick(value) {
+    var input = drugAc.input;
+    if (!input || !value) return;
+    drugAc.lastPickAt = Date.now();
+    drugAc.suppress = true;
+    input.value = value;
+    try { input.dispatchEvent(new Event('input', { bubbles: true })); } catch (err) { /* 무시 */ }
+    drugAc.suppress = false;
+    acClose();
+  }
+
+  function acOnFocus(input) {
+    drugAc.input = input;
+    // 데이터만 미리 불러오고, 목록은 글자가 있을 때만 보여 줍니다
+    if (!drugIndex && !drugNamesFailed) {
+      loadDrugNames().then(function () {
+        if (drugAc.input === input && document.activeElement === input && input.value.trim()) acRender();
+      });
+    } else if (input.value.trim()) {
+      acRender();
+    }
+  }
+
+  function acOnInput(input) {
+    if (drugAc.suppress) return;
+    drugAc.input = input;
+    acRender();
+  }
+
+  function acOnKeydown(input, e) {
+    if (drugAc.input !== input || e.isComposing) return;
+    var open = drugAc.listEl && !drugAc.listEl.hidden;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (open && drugAc.items.length) acSetActive(drugAc.active + 1);
+      else if (!open) acRender();
+    } else if (e.key === 'ArrowUp') {
+      if (open && drugAc.items.length) { e.preventDefault(); acSetActive(drugAc.active - 1); }
+    } else if (e.key === 'Enter') {
+      if (open && drugAc.active >= 0 && drugAc.items[drugAc.active]) {
+        e.preventDefault();
+        acPick(drugAc.items[drugAc.active]);
+      }
+    } else if (e.key === 'Escape') {
+      if (open) { e.preventDefault(); e.stopPropagation(); acClose(); }
+    }
+  }
+
+  function initDrugAutocomplete() {
+    $all('input[data-drug-ac]', form).forEach(function (input) {
+      input.setAttribute('role', 'combobox');
+      input.setAttribute('aria-autocomplete', 'list');
+      input.setAttribute('aria-expanded', 'false');
+      input.addEventListener('focus', function () { acOnFocus(input); });
+      input.addEventListener('input', function () { acOnInput(input); });
+      input.addEventListener('click', function () {
+        if (drugAc.input === input && drugAc.listEl && drugAc.listEl.hidden && input.value.trim() && Date.now() - drugAc.lastPickAt > 400) acRender();
+      });
+      input.addEventListener('keydown', function (e) { acOnKeydown(input, e); });
+      input.addEventListener('blur', function () {
+        window.setTimeout(function () {
+          if (document.activeElement === input) return;
+          if (drugAc.input === input) acClose();
+        }, 140);
+      });
+    });
+    document.addEventListener('pointerdown', function (e) {
+      if (!drugAc.listEl || drugAc.listEl.hidden) return;
+      if (e.target === drugAc.input || drugAc.listEl.contains(e.target)) return;
+      acClose();
+    }, true);
+    var reposition = function (e) {
+      if (drugAc.listEl && !drugAc.listEl.hidden) {
+        if (e && e.target === drugAc.listEl) return; // 목록 안 스크롤은 다시 계산하지 않음
+        acPosition();
+      }
+    };
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', reposition);
+      window.visualViewport.addEventListener('scroll', reposition);
+    }
+    form.addEventListener('change', function () { reposition(); });
+  }
+
   /* ---------- 이벤트 연결 ---------- */
   document.addEventListener('click', function (e) {
     var actionEl = e.target.closest('[data-action]');
@@ -2130,9 +2413,7 @@
 
   /* ---------- 초기화 ---------- */
   function init() {
-    $('#drugList').innerHTML = SEED.drugs.map(function (d) {
-      return '<option value="' + escAttr(d.name) + '">' + esc(d.ingredient) + '</option>';
-    }).join('');
+    initDrugAutocomplete();
 
     if (REMOTE) {
       applyRemoteChrome();

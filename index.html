@@ -6,6 +6,7 @@
   <title>모두의 카세트 — 자동포장기 카세트 교품·나눔</title>
   <meta name="description" content="휴베이스 멤버 베타 · 자동포장기(JVM ATDPS · 유팜 오토팩) 카세트 교품·판매·구해요·나눔">
   <meta name="theme-color" content="#0F7E8C">
+  <meta name="drug-names-src" content="./data/drug_names.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="모두의 카세트">
@@ -231,8 +232,7 @@
       <!-- 약품 -->
       <div class="field">
         <label class="field-label" for="fDrugName">약품명 <span class="req">필수</span></label>
-        <input id="fDrugName" name="drugName" type="text" list="drugList" placeholder="예) 리피토정 10mg" maxlength="40">
-        <datalist id="drugList"></datalist>
+        <input id="fDrugName" name="drugName" type="text" placeholder="예) 리피토정 10mg" maxlength="40" autocomplete="off" enterkeyhint="next" data-drug-ac>
         <p class="field-error" data-err="drugName" hidden></p>
       </div>
       <!-- 선택 항목 더보기: 성분 · 보험코드 · 실측 -->
@@ -320,9 +320,9 @@
 
       <!-- 거래 유형별 입력 -->
       <div class="field trade-block" id="blockSwap">
-        <label class="field-label" for="fWantDrug">원하는 교환 약품 <span class="req">필수</span></label>
-        <input id="fWantDrug" name="wantDrug" type="text" list="drugList" placeholder="예) 크레스토정 10mg" maxlength="40">
-        <p class="field-help">원하는 약품이 없으면 <b>협의</b>라고 적어 주세요.</p>
+        <label class="field-label" for="fWantDrug">원하는 교환 카세트(약품명) <span class="req">필수</span></label>
+        <input id="fWantDrug" name="wantDrug" type="text" placeholder="예) 크레스토정 10mg 또는 협의" maxlength="40" autocomplete="off" enterkeyhint="done" data-drug-ac>
+        <p class="field-help">목록에서 고르거나 직접 적어도 돼요. 원하는 카세트가 없으면 <b>협의</b>라고 적어 주세요.</p>
         <p class="field-error" data-err="wantDrug" hidden></p>
       </div>
       <div class="field trade-block" id="blockSell" hidden>

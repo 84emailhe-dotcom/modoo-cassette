@@ -1570,6 +1570,58 @@ main { flex: 1 0 auto; padding: 12px 14px 0; }
 .beta-done strong { font-size: 17px; font-weight: 800; }
 .beta-done p { font-size: 13px; color: var(--muted); line-height: 1.55; margin-bottom: 12px; }
 
+/* ---------- 약품명 자동완성 드롭다운 (심평원 공개 의약품 마스터) ---------- */
+.ac-list {
+  position: fixed;
+  z-index: 85;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: 0 12px 30px rgba(13, 28, 28, .22);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+}
+.ac-item {
+  display: block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--ink);
+  letter-spacing: -.01em;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.ac-item b { font-weight: 800; color: var(--accent-dark); }
+.ac-item.is-active { background: var(--jvm-soft); color: var(--accent-dark); }
+.ac-item.is-note {
+  min-height: 40px;
+  padding: 9px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--muted);
+  cursor: default;
+  touch-action: auto;
+}
+.ac-item.is-note.is-active { background: transparent; color: var(--muted); }
+@media (hover: hover) {
+  .ac-item[data-pick="1"]:hover { background: var(--jvm-soft); }
+}
+
 /* ---------- 좁은 화면 보정 ---------- */
 @media (max-width: 359px) {
   .brand-text p { display: none; }
