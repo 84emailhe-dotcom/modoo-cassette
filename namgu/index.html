@@ -7,6 +7,7 @@
   <meta name="description" content="대구 남구약사회 회원용 · 자동포장기(JVM ATDPS · 유팜 오토팩) 카세트 교품·판매·구해요·나눔">
   <meta name="theme-color" content="#34427D">
   <meta name="drug-names-src" content="../data/drug_names.json">
+  <meta name="drug-meta-src" content="../data/drug_meta.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="모두의 카세트">
@@ -22,6 +23,17 @@
 <div class="app" id="app">
   <!-- ===================== 상단 헤더 ===================== -->
   <header class="app-header" id="appHeader">
+    <!-- 앱 설치 안내 바 (이미 앱으로 설치해 연 상태면 숨김 · × 로 닫으면 기억) -->
+    <div class="install-bar" id="installBar" role="region" aria-label="앱 설치 안내" hidden>
+      <span class="install-bar-text">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        홈 화면에 <b>앱으로 설치</b>
+      </span>
+      <button type="button" class="install-bar-btn" id="installBtn">앱 설치</button>
+      <button type="button" class="install-bar-close" id="installBarClose" aria-label="앱 설치 안내 닫기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </div>
     <div class="brand-row">
       <div class="brand">
         <span class="brand-logo" aria-hidden="true">
@@ -169,6 +181,7 @@
 
       <p class="footer-note">지금은 둘러보기용 <b>예시 데이터</b>로만 동작하고, 올린 내용은 이 기기에만 저장돼요.<br>대구 남구약사회 회원 실시간 공유는 정식 오픈 때 열려요.</p>
       <button type="button" class="text-btn footer-reset" data-action="reset-demo">예시 데이터 처음 상태로 되돌리기</button>
+      <p class="footer-version" id="appVersion">모두의 카세트 · v9</p>
     </footer>
   </main>
 
@@ -241,18 +254,19 @@
       </div>
       <!-- 선택 항목 더보기: 성분 · 보험코드 · 실측 -->
       <details class="more-fields" id="moreFields">
-        <summary>선택 항목 더보기 · 성분 · 보험코드 · 실측</summary>
+        <summary>선택 항목 더보기 · 성분 · 보험코드 · 실측 <span class="auto-fill-badge" id="autoFillBadge" hidden>자동 입력됨</span></summary>
         <div class="mf-body">
           <div class="field-row">
             <div class="field">
               <label class="field-label" for="fIngredient">성분 <span class="opt">선택</span></label>
-              <input id="fIngredient" name="ingredient" type="text" placeholder="예) 아토르바스타틴칼슘" maxlength="40">
+              <input id="fIngredient" name="ingredient" type="text" placeholder="예) 아토르바스타틴칼슘" maxlength="100">
             </div>
             <div class="field">
               <label class="field-label" for="fCode">보험코드 <span class="opt">선택</span></label>
               <input id="fCode" name="code" type="text" inputmode="numeric" placeholder="예) 698003960" maxlength="12">
             </div>
           </div>
+          <p class="field-help auto-fill-help">약품명을 목록에서 고르면 성분·보험코드가 자동으로 채워져요. 다르면 직접 고쳐 쓸 수 있어요.</p>
           <div class="field" id="dimsField">
             <label class="field-label">실측 (가로 × 세로 × 높이, mm) <span class="opt">선택</span></label>
             <div class="dims-row">
@@ -521,6 +535,23 @@
       </div>
     </div>
     <div class="sheet-body" id="reportBody"></div>
+  </div>
+</div>
+
+<!-- ===================== 앱 설치 안내 시트 ===================== -->
+<div class="sheet-backdrop" id="installBackdrop" hidden></div>
+<div class="sheet" id="installSheet" role="dialog" aria-modal="true" aria-labelledby="installSheetTitle" hidden>
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head-row">
+        <h2 id="installSheetTitle" class="sheet-title">앱으로 설치하기</h2>
+        <button type="button" class="icon-btn" id="installSheetClose" aria-label="닫기">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="sheet-body" id="installSheetBody"></div>
   </div>
 </div>
 

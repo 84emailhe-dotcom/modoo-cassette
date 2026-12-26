@@ -314,6 +314,7 @@
 
   /* ---------- REST 도우미 ---------- */
   function rest(table) { return '/rest/v1/' + table; }
+  function rpc(fnName, body) { return http('POST', '/rest/v1/rpc/' + fnName, body); }
   function getRows(table, query) { return http('GET', rest(table) + (query ? '?' + query : '')); }
   function insertRow(table, obj, returning) {
     return http('POST', rest(table), obj, returning ? { prefer: 'return=representation' } : {});
@@ -427,24 +428,71 @@
     return http('DELETE', '/storage/v1/object/' + BUCKET, { prefixes: list }).catch(function () { /* 정리 실패는 무시 */ });
   }
 
+  /* ---------- 다중 소속(멤버십) ----------
+     한 이메일 계정이 hubase·namgu 두 그룹에 소속될 수 있습니다(supabase/migration_multi_group.sql).
+     아직 마이그레이션 전인 옛 DB에서도 그대로 동작해야 하므로(하위 호환):
+       · ensure_membership 호출 실패 → 삼키고 진행
+       · user_memberships 조회 실패 → null 취급하고 profiles 로 폴백
+       · verify_invite_code 2인자 호출 실패 → 1인자(p_code)로 폴백 */
+  var membershipEnsured = {};
+
+  // 로그인한 회원이 이 그룹 소속 행을 갖도록 loadWorkspace 전에 한 번 보장합니다.
+  function ensureMembership(uid) {
+    if (!uid) return Promise.resolve(false);
+    if (membershipEnsured[uid]) return Promise.resolve(true);
+    membershipEnsured[uid] = true;
+    return rpc('ensure_membership', { p_group: GROUP_CODE }).then(function (ok) {
+      return ok === true;
+    }, function () {
+      return false; // 옛 DB에는 함수가 아직 없음 — 조용히 넘어감
+    });
+  }
+
+  // 내 소속(그룹별 초대 인증) 행 — 옛 DB(테이블 없음)면 null
+  function getMemberships(uid) {
+    return getRows('user_memberships', 'select=group_code,invite_verified&user_id=eq.' + uid)
+      .then(function (rows) { return Array.isArray(rows) ? rows : null; }, function () { return null; });
+  }
+
+  // 인증 판단 1순위: user_memberships 의 이 그룹 행 → 없으면 profiles(group_code·invite_verified) 폴백
+  function resolveVerified(profile, memberships) {
+    if (memberships) {
+      for (var i = 0; i < memberships.length; i++) {
+        var m = memberships[i];
+        if (m && m.group_code === GROUP_CODE) {
+          return { verified: m.invite_verified === true, source: 'membership' };
+        }
+      }
+    }
+    return {
+      verified: !!(profile && profile.group_code === GROUP_CODE && profile.invite_verified),
+      source: 'profile'
+    };
+  }
+
   /* ---------- 워크스페이스 읽기 ---------- */
   function loadWorkspace() {
     return ensureFreshSession().then(function (s) {
       if (!s || !s.user) return { signedIn: false };
       var uid = s.user.id;
-      var listingsQuery = 'select=*&order=created_at.desc';
-      if (!CROSS_GROUP) listingsQuery += '&group_code=eq.' + GROUP_CODE;
+      // 로그인 직후: 이 그룹 소속을 먼저 보장한 뒤(실패해도 계속) 워크스페이스를 읽습니다
+      return ensureMembership(uid).then(function () {
+        var listingsQuery = 'select=*&order=created_at.desc';
+        if (!CROSS_GROUP) listingsQuery += '&group_code=eq.' + GROUP_CODE;
 
-      return Promise.all([
-        getRows('profiles', 'select=*&id=eq.' + uid),
-        getRows('listings', listingsQuery),
-        getRows('contact_requests', 'select=*&requester_id=eq.' + uid + '&order=created_at.desc'),
-        getRows('listing_contacts', 'select=listing_id,contact_type,contact_value&owner_id=eq.' + uid)
-      ]).then(function (res) {
+        return Promise.all([
+          getRows('profiles', 'select=*&id=eq.' + uid),
+          getRows('listings', listingsQuery),
+          getRows('contact_requests', 'select=*&requester_id=eq.' + uid + '&order=created_at.desc'),
+          getRows('listing_contacts', 'select=listing_id,contact_type,contact_value&owner_id=eq.' + uid),
+          getMemberships(uid)
+        ]);
+      }).then(function (res) {
         var profile = (res[0] && res[0][0]) || null;
         var listings = res[1] || [];
         var mineOut = res[2] || [];
         var ownContacts = res[3] || [];
+        var memberships = res[4];
 
         // 트리거가 프로필을 못 만든 예외 상황이면 여기서 한 번 만들어 줍니다
         var pProfile = profile
@@ -474,11 +522,15 @@
             });
           });
 
+          var vr = resolveVerified(profile, memberships);
           return resolvePhotoUrls(paths).then(function (map) {
             return {
               signedIn: true,
               user: s.user,
               profile: profile,
+              memberships: memberships || [],
+              verified: vr.verified,
+              verifiedSource: vr.source,
               listings: listings,
               myRequests: mineOut,
               incomingRequests: incoming,
@@ -589,8 +641,15 @@
   }
 
   function verifyInviteCode(code) {
-    return http('POST', '/rest/v1/rpc/verify_invite_code', { p_code: String(code || '') }).then(function (ok) {
+    var c = String(code || '');
+    // 새 DB: 그룹별 확인 { p_code, p_group } — 그 그룹의 초대 코드만 인정
+    return rpc('verify_invite_code', { p_code: c, p_group: GROUP_CODE }).then(function (ok) {
       return ok === true;
+    }, function () {
+      // 옛 DB(1인자 함수 verify_invite_code(p_code)) 폴백
+      return rpc('verify_invite_code', { p_code: c }).then(function (ok) {
+        return ok === true;
+      });
     });
   }
 

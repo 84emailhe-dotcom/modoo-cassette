@@ -1111,6 +1111,7 @@
 
     form.reset();
     clearErrors();
+    resetAutoFill();
 
     var equip = l ? l.equipment : 'jvm';
     checkRadio('equipment', equip, 'jvm');
@@ -1796,6 +1797,98 @@
     return (meta && meta.getAttribute('content')) || './data/drug_names.json';
   }
 
+  /* 성분명 · 보험코드(9자리) — data/drug_meta.json (drug_names.json 과 같은 순서)
+     { v: 1, count, ingredients: [성분 표], ing_idx: [성분 인덱스], codes: [보험코드 9자리] } */
+  var drugMetaIndex = null;    // [{ ing, code }] — drugIndex 와 같은 인덱스
+  var drugIndexByName = null;  // 약품명 → 인덱스
+  var drugMetaPromise = null;
+  var drugMetaFailed = false;
+  var formAuto = { ing: false, code: false };   // 지금 입력칸 값이 자동으로 채운 것인지
+
+  function drugMetaSrc() {
+    var meta = document.querySelector('meta[name="drug-meta-src"]');
+    if (meta && meta.getAttribute('content')) return meta.getAttribute('content');
+    return drugNamesSrc().replace(/drug_names\.json(\?.*)?$/, 'drug_meta.json');
+  }
+
+  function loadDrugMeta() {
+    if (drugMetaIndex) return Promise.resolve(drugMetaIndex);
+    if (drugMetaPromise) return drugMetaPromise;
+    if (location.protocol === 'file:') { drugMetaFailed = true; return Promise.resolve(null); }
+    drugMetaPromise = fetch(drugMetaSrc(), { cache: 'force-cache' })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : '?'));
+        return res.json();
+      })
+      .then(function (m) {
+        if (!m || m.v !== 1 || !Array.isArray(m.ingredients) || !Array.isArray(m.ing_idx) || !Array.isArray(m.codes)) {
+          throw new Error('bad drug meta');
+        }
+        if (!drugIndex || m.codes.length !== drugIndex.length || m.ing_idx.length !== drugIndex.length) {
+          throw new Error('drug meta length mismatch');
+        }
+        var list = [];
+        for (var i = 0; i < m.codes.length; i++) {
+          list.push({ ing: String(m.ingredients[m.ing_idx[i]] || ''), code: String(m.codes[i] || '') });
+        }
+        drugMetaIndex = list;
+        drugMetaFailed = false;
+        return drugMetaIndex;
+      })
+      .catch(function () {
+        drugMetaFailed = true;
+        drugMetaPromise = null;
+        return null;
+      });
+    return drugMetaPromise;
+  }
+
+  function updateAutoFillMark() {
+    var on = !!(formAuto.ing || formAuto.code);
+    var badge = $('#autoFillBadge');
+    if (badge) badge.hidden = !on;
+  }
+
+  function resetAutoFill() {
+    formAuto.ing = false;
+    formAuto.code = false;
+    updateAutoFillMark();
+  }
+
+  // 약품명을 목록에서 고르면 성분·보험코드를 채웁니다 (원하는 교환 약품명 칸에서는 부르지 않음)
+  function applyDrugMeta(name) {
+    var input = $('#fDrugName');
+    if (!input || input.value !== name) return;
+    if (!drugMetaIndex) {
+      if (drugMetaFailed) return;
+      loadDrugMeta().then(function () {
+        if ($('#fDrugName') && $('#fDrugName').value === name) applyDrugMeta(name);
+      });
+      return;
+    }
+    var i = drugIndexByName ? drugIndexByName[name] : -1;
+    if (i === undefined || i < 0 || !drugMetaIndex[i]) return;
+    var pair = drugMetaIndex[i];
+    var ingEl = $('#fIngredient');
+    var codeEl = $('#fCode');
+    if (!ingEl || !codeEl) return;
+    if (pair.ing) {
+      ingEl.value = pair.ing;
+      formAuto.ing = true;
+    } else if (formAuto.ing || !ingEl.value.trim()) {
+      ingEl.value = '';          // 새 약품에 성분 정보가 없으면 이전 자동 값·빈 값은 비워 둡니다
+      formAuto.ing = false;
+    }
+    if (pair.code) {
+      codeEl.value = pair.code;
+      formAuto.code = true;
+    } else if (formAuto.code || !codeEl.value.trim()) {
+      codeEl.value = '';
+      formAuto.code = false;
+    }
+    updateAutoFillMark();
+  }
+
   function acNorm(s) { return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ''); }
 
   function loadDrugNames() {
@@ -1814,7 +1907,10 @@
       .then(function (arr) {
         var names = (Array.isArray(arr) ? arr : []).filter(function (n) { return typeof n === 'string' && n; });
         drugIndex = names.map(function (n) { return { n: n, k: acNorm(n) }; });
+        drugIndexByName = {};
+        for (var di = 0; di < names.length; di++) drugIndexByName[names[di]] = di;
         drugNamesFailed = false;
+        loadDrugMeta();            // 성분·보험코드는 뒤따라 조용히 불러 둡니다
         return drugIndex;
       })
       .catch(function () {
@@ -1985,6 +2081,8 @@
     try { input.dispatchEvent(new Event('input', { bubbles: true })); } catch (err) { /* 무시 */ }
     drugAc.suppress = false;
     acClose();
+    // 내 카세트의 약품명을 고른 경우에만 성분·보험코드를 자동으로 채웁니다
+    if (input.id === 'fDrugName') applyDrugMeta(value);
   }
 
   function acOnFocus(input) {
@@ -2136,6 +2234,8 @@
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (!$('#dialogBackdrop').hidden) { closeConfirm(); return; }
+      var isheet = $('#installSheet');
+      if (isheet && !isheet.hidden) { closeInstallGuide(); return; }
       if (ui.sheet) { closeSheet(); return; }
     }
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('.card-main[role="button"]')) {
@@ -2232,6 +2332,12 @@
       }
     } else if (t.id === 'fWantDrug') {
       hideFieldError('wantDrug');
+    } else if (t.id === 'fIngredient') {
+      formAuto.ing = false;      // 직접 고치면 자동 입력 표시를 뗍니다
+      updateAutoFillMark();
+    } else if (t.id === 'fCode') {
+      formAuto.code = false;
+      updateAutoFillMark();
     } else if (t.id === 'fRegion') {
       hideFieldError('region');
     } else if (t.id === 'fDimW' || t.id === 'fDimD' || t.id === 'fDimH') {
@@ -2325,7 +2431,11 @@
     var contactMap = {};
     (data.contacts || []).forEach(function (c) { contactMap[c.listing_id] = c; });
     state.profile = data.profile || null;
-    state.beta = { verified: !!(data.profile && data.profile.invite_verified) };
+    // 인증 판단: user_memberships 의 이 그룹 행 1순위 → profiles.group_code·invite_verified 폴백은 어댑터가 계산
+    state.beta = {
+      verified: (typeof data.verified === 'boolean') ? data.verified : !!(data.profile && data.profile.invite_verified),
+      source: data.verifiedSource || 'profile'
+    };
     state.listings = (data.listings || []).map(function (row) { return fromRow(row, uid, contactMap, data.photoUrlMap); });
     state.requests = {};
     (data.myRequests || []).forEach(function (r) {
@@ -2411,9 +2521,164 @@
     if (notice) notice.textContent = '연락처는 요청 후 작성자가 승인한 분에게만 열려요.';
   }
 
+  /* ---------- 앱 설치 버튼 + 브라우저별 안내 (2026-12-26) ----------
+     - 이미 앱으로 설치해 연 상태(standalone)면 숨김 · × 로 닫으면 기억
+     - 카톡 인앱 브라우저 → kakaotalk://web/openExternal 로 외부 브라우저 열기 시도 + 2단계 안내
+     - beforeinstallprompt 를 주는 Chrome·삼성 인터넷·Edge → prompt() 원클릭 설치
+     - iOS Safari → 공유(□↑) → 홈 화면에 추가 → 추가 안내
+     - 그 외 → 브라우저 메뉴(⋮ → 홈 화면에 추가 / 앱 설치) 안내 */
+  var INSTALL_DISMISS_KEY = STORAGE_KEY + '-install-dismissed';
+  var installPrompt = null;    // beforeinstallprompt 이벤트
+  var installDone = false;
+
+  function isStandaloneMode() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (navigator.standalone === true) return true;
+    } catch (e) { /* 무시 */ }
+    return false;
+  }
+  function isKakaoInApp() { return /KAKAOTALK/i.test(navigator.userAgent || ''); }
+  function isIosDevice() {
+    var ua = navigator.userAgent || '';
+    if (/iP(hone|ad|od)/i.test(ua)) return true;
+    return /Macintosh/i.test(ua) && navigator.maxTouchPoints > 1;
+  }
+  function installDismissed() {
+    try { return localStorage.getItem(INSTALL_DISMISS_KEY) === '1'; } catch (e) { return false; }
+  }
+  function syncInstallBar() {
+    var bar = $('#installBar');
+    if (!bar) return;
+    bar.hidden = installDone || isStandaloneMode() || installDismissed();
+  }
+
+  function renderInstallGuide(kind) {
+    var body = $('#installSheetBody');
+    var title = $('#installSheetTitle');
+    if (!body) return;
+    if (kind === 'kakao') {
+      if (title) title.textContent = '다른 브라우저로 열기';
+      body.innerHTML =
+        '<div class="install-guide">' +
+        '<p class="install-guide-lead">카톡 안에서는 앱 설치가 안 돼요.<br>다른 브라우저(크롬·삼성 인터넷)로 열어야 설치할 수 있어요.</p>' +
+        '<ol class="install-steps">' +
+        '<li><span class="install-step-num">1</span><div><b>오른쪽 아래 ⋮</b><span class="install-step-desc">메뉴 버튼을 누르세요.</span></div></li>' +
+        '<li><span class="install-step-num">2</span><div><b>다른 브라우저로 열기</b><span class="install-step-desc">크롬·삼성 인터넷을 고르세요.</span></div></li>' +
+        '</ol>' +
+        '<button type="button" class="btn btn-primary btn-block" id="installKakaoRetry">외부 브라우저로 다시 열기</button>' +
+        '<button type="button" class="btn btn-ghost btn-block" data-install-close="1">닫기</button>' +
+        '</div>';
+      var retry = $('#installKakaoRetry');
+      if (retry) retry.addEventListener('click', function () { openKakaoExternal(); });
+    } else if (kind === 'ios') {
+      if (title) title.textContent = '홈 화면에 앱 설치';
+      body.innerHTML =
+        '<div class="install-guide">' +
+        '<p class="install-guide-lead">아이폰·아이패드 사파리에서는 아래 순서로 홈 화면에 추가하면 앱처럼 열려요.</p>' +
+        '<ol class="install-steps">' +
+        '<li><span class="install-step-num">1</span><div><b>아래 가운데 공유(□↑)</b><span class="install-step-desc">사파리 아래 가운데의 공유 버튼을 누르세요.</span></div></li>' +
+        '<li><span class="install-step-num">2</span><div><b>홈 화면에 추가</b><span class="install-step-desc">목록에서 골라 주세요.</span></div></li>' +
+        '<li><span class="install-step-num">3</span><div><b>추가</b><span class="install-step-desc">오른쪽 위 추가를 누르면 끝나요.</span></div></li>' +
+        '</ol>' +
+        '<button type="button" class="btn btn-primary btn-block" data-install-close="1">확인했어요</button>' +
+        '</div>';
+    } else {
+      if (title) title.textContent = '앱으로 설치하기';
+      body.innerHTML =
+        '<div class="install-guide">' +
+        '<p class="install-guide-lead">브라우저 메뉴에서 홈 화면에 추가하면 앱처럼 바로 열려요.</p>' +
+        '<p class="install-menu-line"><b>⋮ → 홈 화면에 추가 / 앱 설치</b></p>' +
+        '<button type="button" class="btn btn-primary btn-block" data-install-close="1">확인했어요</button>' +
+        '</div>';
+    }
+  }
+
+  function openInstallGuide(kind) {
+    renderInstallGuide(kind);
+    var sheet = $('#installSheet');
+    var back = $('#installBackdrop');
+    if (!sheet) return;
+    sheet.hidden = false;
+    if (back) back.hidden = false;
+    document.body.classList.add('no-scroll');
+  }
+
+  function closeInstallGuide() {
+    var sheet = $('#installSheet');
+    var back = $('#installBackdrop');
+    if (sheet) sheet.hidden = true;
+    if (back) back.hidden = true;
+    if (!ui.sheet) document.body.classList.remove('no-scroll');
+  }
+
+  function openKakaoExternal() {
+    var url = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href);
+    document.documentElement.setAttribute('data-kakao-external-url', url);
+    try { window.location.href = url; } catch (e) { /* 아래 안내가 받쳐 줌 */ }
+    // 외부 브라우저가 열리지 않으면 화면이 그대로 남아 있습니다 → 2단계 안내를 띄웁니다
+    window.setTimeout(function () {
+      if (document.visibilityState !== 'hidden') openInstallGuide('kakao');
+    }, 900);
+  }
+
+  function onInstallClick() {
+    if (isKakaoInApp()) { openKakaoExternal(); return; }
+    if (installPrompt && typeof installPrompt.prompt === 'function') {
+      var dp = installPrompt;
+      installPrompt = null;
+      try {
+        dp.prompt();
+        if (dp.userChoice && typeof dp.userChoice.then === 'function') {
+          dp.userChoice.then(function (choice) {
+            if (choice && choice.outcome === 'accepted') { installDone = true; syncInstallBar(); }
+          }, function () { /* 무시 */ });
+        }
+      } catch (e) {
+        openInstallGuide('other');
+      }
+      return;
+    }
+    if (isIosDevice()) { openInstallGuide('ios'); return; }
+    openInstallGuide('other');
+  }
+
+  function initInstallUi() {
+    var bar = $('#installBar');
+    if (!bar) return;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      installPrompt = e;
+      syncInstallBar();
+    });
+    window.addEventListener('appinstalled', function () {
+      installDone = true;
+      installPrompt = null;
+      syncInstallBar();
+      closeInstallGuide();
+    });
+    var btn = $('#installBtn');
+    if (btn) btn.addEventListener('click', onInstallClick);
+    var closeBtn = $('#installBarClose');
+    if (closeBtn) closeBtn.addEventListener('click', function () {
+      try { localStorage.setItem(INSTALL_DISMISS_KEY, '1'); } catch (e) { /* 무시 */ }
+      syncInstallBar();
+    });
+    var sheetClose = $('#installSheetClose');
+    if (sheetClose) sheetClose.addEventListener('click', closeInstallGuide);
+    var back = $('#installBackdrop');
+    if (back) back.addEventListener('click', closeInstallGuide);
+    var sheet = $('#installSheet');
+    if (sheet) sheet.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('[data-install-close]')) closeInstallGuide();
+    });
+    syncInstallBar();
+  }
+
   /* ---------- 초기화 ---------- */
   function init() {
     initDrugAutocomplete();
+    initInstallUi();
 
     if (REMOTE) {
       applyRemoteChrome();
