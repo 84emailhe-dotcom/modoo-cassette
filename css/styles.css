@@ -214,6 +214,31 @@ a { color: var(--accent-dark); }
 .view-tab.is-active .count-badge { background: var(--accent); color: #fff; }
 .view-tab:not(.is-active) .count-badge { background: #B7C6C4; color: #fff; }
 .view-tab .count-badge.is-zero { background: #C8D4D2; }
+/* 승인함 대기 배지 강조 (빨강) */
+.view-tab .count-badge.is-alert { background: var(--danger); color: #fff; box-shadow: 0 0 0 2px rgba(201, 59, 59, .18); }
+.view-tab.is-active .count-badge.is-alert { background: var(--danger); color: #fff; }
+
+/* 새 승인 요청 알림 배너 (얇은 1줄 · 이메일 알림 없음) */
+.approval-banner {
+  display: flex; align-items: center; gap: 7px;
+  width: 100%; min-height: 36px; padding: 5px 9px 5px 11px;
+  border: 0; border-radius: 11px;
+  background: var(--danger); color: #fff;
+  font-size: 13px; font-weight: 800; letter-spacing: -.02em; line-height: 1.25;
+  text-align: left; cursor: pointer;
+  box-shadow: 0 4px 12px rgba(201, 59, 59, .28);
+}
+.approval-banner[hidden] { display: none; }
+.approval-banner svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.approval-banner-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.approval-banner-text b { font-weight: 900; }
+.approval-banner-go {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  height: 26px; padding: 0 10px; border-radius: 999px;
+  background: rgba(255, 255, 255, .94); color: #B02A2A;
+  font-size: 12px; font-weight: 800; white-space: nowrap;
+}
+.approval-banner:focus-visible { outline: 3px solid rgba(201, 59, 59, .35); outline-offset: 2px; }
 
 /* 장비 큰 탭 */
 .equip-tabs {

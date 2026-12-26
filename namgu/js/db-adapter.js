@@ -5,7 +5,7 @@
    · window.CASSETTE_CONFIG 의 SUPABASE_URL / SUPABASE_ANON_KEY 가
      비어 있으면 isRemote() = false → 앱은 기존 체험판(localStorage) 그대로 동작합니다.
    · 값이 채워지면 아래를 Supabase 로 수행합니다.
-       - 로그인: 이메일 매직링크(PKCE, 지원 안 되면 hash 토큰 방식)
+       - 로그인: 이메일 6자리 인증 코드(OTP — 기기 간 code_verifier 불필요) + 매직링크(PKCE, 지원 안 되면 hash 토큰 방식)
        - 매물: 목록/등록/수정/상태변경/삭제 (연락처는 listing_contacts 에 따로 저장)
        - 승인형 연락처: 요청 → 작성자 승인 → 승인된 요청자만 listing_contacts 조회
        - 신고/문의 접수, 초대 코드 확인(RPC), 사진 업로드·서명 URL
@@ -242,6 +242,53 @@
     });
   }
 
+  /* ---------- 6자리 이메일 인증 코드(OTP) 로그인 ----------
+     PC에서 로그인 링크를 요청하고 폰에서 메일을 여는(또는 크롬↔삼성인터넷 교차) 경우
+     PKCE code_verifier 가 기기 간 공유되지 않아 링크가 만료됐다는 오류가 났습니다.
+     6자리 숫자 OTP 는 code_verifier 가 전혀 필요 없어 어느 기기에서 메일을 열어도 로그인됩니다.
+     (같은 기기에서 매직링크를 누르는 기존 방식도 signInWithOtp 로 계속 지원합니다) */
+  var OTP_LEN = 6;
+  var OTP_WRONG_MSG = '인증 코드가 맞지 않거나 만료됐어요. 다시 확인해 주세요.';
+  var OTP_LATER_MSG = '잠시 후 다시 시도해 주세요.';
+  var LINK_CROSS_DEVICE_MSG = '링크를 다른 기기에서 여셨거나 만료됐어요. 아래에 이메일을 넣고 6자리 숫자로 로그인해 주세요.';
+
+  function otpErrorMessage(err) {
+    var d = (err && err.data) || {};
+    var status = err && err.status;
+    var code = String(d.error_code || d.code || '').toLowerCase();
+    var msg = String(d.msg || d.message || d.error_description || (err && err.message) || '');
+    var blob = code + ' ' + msg;
+    // 너무 많은 시도·요청 제한 → 잠시 후 다시
+    if (status === 429 || /rate[_ ]?limit|too many|over_request/.test(blob)) return OTP_LATER_MSG;
+    // 잘못된 코드·만료된 코드(otp_expired·invalid_otp·validation_failed 등)
+    if (status === 400 || status === 401 || status === 403 || status === 422 || /otp|token|expired|invalid|validation_failed/.test(blob)) return OTP_WRONG_MSG;
+    // 네트워크 오류(http 가 만든 메시지)는 그대로 안내
+    if (!status) return msg || '인터넷 연결을 확인해 주세요. (서버에 닿지 않았어요)';
+    return OTP_WRONG_MSG;
+  }
+
+  // POST /auth/v1/verify { type:'email', email, token } — apikey 헤더만 보내고(로그인 전) 성공 시 세션 저장
+  function verifyEmailOtp(email, token) {
+    var addr = String(email || '').trim();
+    var clean = String(token || '').replace(/\D/g, '').slice(0, OTP_LEN);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+      return Promise.reject(new Error('이메일 주소를 정확히 적어 주세요. 예) name@naver.com'));
+    }
+    if (clean.length !== OTP_LEN) {
+      return Promise.reject(new Error('6자리 숫자를 모두 입력해 주세요.'));
+    }
+    return http('POST', '/auth/v1/verify', { type: 'email', email: addr, token: clean }, { token: null }).then(function (tok) {
+      if (!tok || !tok.access_token) throw new Error(OTP_WRONG_MSG);
+      try { localStorage.removeItem(PKCE_KEY); } catch (e) { /* 무시 */ }
+      // 기존 세션 저장 경로(setSessionFromToken → writeSession)로 access·refresh·만료·user 저장
+      var s = setSessionFromToken(tok);
+      notifyAuth();
+      return s;
+    }, function (err) {
+      throw new Error(otpErrorMessage(err));
+    });
+  }
+
   function signOut() {
     var p = session && session.access_token
       ? http('POST', '/auth/v1/logout', {}, { token: null, headers: { Authorization: 'Bearer ' + session.access_token } }).catch(function () { return null; })
@@ -275,13 +322,15 @@
         cleanUrl();
       });
     } else if (q.error || h.error) {
-      authError = h.error_description || q.error_description || '로그인 링크를 확인하지 못했어요. 다시 시도해 주세요.';
+      // PKCE 링크를 다른 기기에서 열었거나 만료(?error_code=otp_expired 등) → 무서운 빨간 문구 대신 6자리 코드 안내
+      authError = LINK_CROSS_DEVICE_MSG;
       cleanUrl();
       prep = Promise.resolve();
     } else if (q.code) {
       // 방식 2: PKCE 매직링크가 ?code=... 로 돌아오는 경우 (Supabase 기본)
       prep = exchangeCode(q.code).then(cleanUrl, function () {
-        authError = '로그인 링크가 만료됐거나 이미 사용했어요. 이메일을 다시 보내 주세요.';
+        // 다른 기기에서 연 링크는 이 기기에 code_verifier 가 없어 교환이 실패합니다 → 같은 안내
+        authError = LINK_CROSS_DEVICE_MSG;
         cleanUrl();
       });
     } else {
@@ -671,7 +720,16 @@
       '.cassette-auth-again{margin-top:12px;}',
       '.cassette-auth-account{background:#F4F7F7;border:1px solid #E1E9E8;border-radius:13px;padding:12px 13px;margin-bottom:12px;font-size:12.5px;color:#3E5351;line-height:1.55;word-break:break-all;}',
       '.cassette-auth-account b{display:block;font-size:13.5px;color:#14201f;font-weight:800;margin-top:2px;}',
-      '.cassette-auth-card .beta-form input{height:50px;font-size:16px;font-weight:600;letter-spacing:0;text-align:left;text-transform:none;}'
+      '.cassette-auth-card .beta-form input{height:50px;font-size:16px;font-weight:600;letter-spacing:0;text-align:left;text-transform:none;}',
+      '.cassette-auth-info{background:#F1F8F7;border:1px solid #CFE6E2;border-radius:12px;padding:11px 12px;font-size:12.5px;line-height:1.55;color:#173B38;font-weight:600;margin:2px 0;}',
+      '.cassette-auth-otp-form{margin-top:14px;}',
+      '.cassette-auth-card .beta-form input.cassette-auth-otp{height:60px;font-size:27px;font-weight:800;letter-spacing:.34em;padding:0 0 0 .34em;text-align:center;text-transform:none;font-variant-numeric:tabular-nums;}',
+      '.cassette-auth-card .beta-form input.cassette-auth-otp::placeholder{font-size:25px;letter-spacing:.34em;font-weight:800;color:#B8C6C4;}',
+      '.cassette-auth-sub{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;}',
+      '.cassette-auth-sub .text-btn{font-size:13px;font-weight:700;color:var(--accent-dark);padding:6px 4px;}',
+      '.cassette-auth-sub .text-btn:disabled{color:#9AA9A8;text-decoration:none;cursor:default;}',
+      '.cassette-auth-dot{color:#9AA9A8;}',
+      '.cassette-auth-linknote{text-align:center;margin-top:10px;}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -695,35 +753,140 @@
     gate.setAttribute('aria-label', '모두의 카세트 로그인');
     gate.innerHTML =
       '<div class="cassette-auth-card">' +
-        '<span class="cassette-auth-badge" aria-hidden="true">🔐</span>' +
-        '<h2>모두의 카세트 로그인</h2>' +
-        '<p class="cassette-auth-desc">' + escapeHtml(GROUP_NAME) + ' 약사님들과 함께 쓰는 공용 게시판이에요.<br>' +
-          '이메일 주소로 <b>로그인 링크</b>를 보내드려요. 비밀번호는 없어요.</p>' +
-        '<form id="cassetteAuthForm" class="beta-form" novalidate>' +
-          '<label class="field-label" for="cassetteAuthEmail">이메일</label>' +
-          '<input id="cassetteAuthEmail" type="email" inputmode="email" autocomplete="email" placeholder="예) name@naver.com" maxlength="120">' +
-          '<p class="field-error" id="cassetteAuthError" hidden></p>' +
-          '<button type="submit" class="btn btn-primary btn-block" id="cassetteAuthSend">로그인 링크 받기</button>' +
-        '</form>' +
-        '<p class="cassette-auth-note">처음이어도 이메일만 있으면 자동으로 가입돼요. 메일함에서 링크를 누르면 바로 이 화면으로 돌아와요.</p>' +
-        '<p class="cassette-auth-group">그룹 · ' + escapeHtml(GROUP_NAME) + '</p>' +
+        '<div id="cassetteAuthStep1">' +
+          '<span class="cassette-auth-badge" aria-hidden="true">🔐</span>' +
+          '<h2>모두의 카세트 로그인</h2>' +
+          '<p class="cassette-auth-desc">' + escapeHtml(GROUP_NAME) + ' 약사님들과 함께 쓰는 공용 게시판이에요.<br>' +
+            '이메일 주소로 <b>6자리 인증 코드</b>를 보내드려요. 비밀번호는 없어요.</p>' +
+          '<form id="cassetteAuthForm" class="beta-form" novalidate>' +
+            '<label class="field-label" for="cassetteAuthEmail">이메일</label>' +
+            '<input id="cassetteAuthEmail" type="email" inputmode="email" autocomplete="email" placeholder="예) name@naver.com" maxlength="120">' +
+            '<p class="field-error" id="cassetteAuthError" hidden></p>' +
+            '<button type="submit" class="btn btn-primary btn-block" id="cassetteAuthSend">인증 코드 받기</button>' +
+          '</form>' +
+          '<p class="cassette-auth-note">처음이어도 이메일만 있으면 자동으로 가입돼요. 받은 6자리 숫자를 다음 화면에 넣으면 로그인돼요.</p>' +
+          '<p class="cassette-auth-group">그룹 · ' + escapeHtml(GROUP_NAME) + '</p>' +
+        '</div>' +
+        '<div id="cassetteAuthStep2" hidden>' +
+          '<span class="cassette-auth-badge" aria-hidden="true">✉️</span>' +
+          '<h2>6자리 인증 코드를 입력해 주세요</h2>' +
+          '<div class="cassette-auth-sent" id="cassetteAuthSentBox"></div>' +
+          '<form id="cassetteAuthOtpForm" class="beta-form cassette-auth-otp-form" novalidate>' +
+            '<label class="field-label" for="cassetteAuthOtp">6자리 숫자</label>' +
+            '<input id="cassetteAuthOtp" class="cassette-auth-otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="000000" aria-describedby="cassetteAuthOtpError">' +
+            '<p class="field-error" id="cassetteAuthOtpError" hidden></p>' +
+            '<button type="submit" class="btn btn-primary btn-block" id="cassetteAuthVerify">확인하고 로그인</button>' +
+          '</form>' +
+          '<div class="cassette-auth-sub">' +
+            '<button type="button" class="text-btn" id="cassetteAuthChangeEmail">이메일 바꾸기</button>' +
+            '<span class="cassette-auth-dot" aria-hidden="true">·</span>' +
+            '<button type="button" class="text-btn" id="cassetteAuthResend">다시 보내기</button>' +
+          '</div>' +
+          '<p class="cassette-auth-note cassette-auth-linknote">같은 기기라면 메일 속 링크를 눌러도 바로 로그인돼요.</p>' +
+          '<p class="cassette-auth-group">그룹 · ' + escapeHtml(GROUP_NAME) + '</p>' +
+        '</div>' +
       '</div>';
     document.body.appendChild(gate);
 
+    var step1 = gate.querySelector('#cassetteAuthStep1');
+    var step2 = gate.querySelector('#cassetteAuthStep2');
     var errEl = gate.querySelector('#cassetteAuthError');
     if (opts.error) {
-      errEl.textContent = String(opts.error);
+      var errText = String(opts.error);
+      // 교차 기기·만료 링크 안내는 빨간 오류 대신 차분한 안내 상자로
+      errEl.className = (errText.indexOf('다른 기기에서 여셨거나') !== -1) ? 'cassette-auth-info' : 'field-error';
+      errEl.textContent = errText;
       errEl.hidden = false;
     }
 
     var form = gate.querySelector('#cassetteAuthForm');
     var input = gate.querySelector('#cassetteAuthEmail');
     var btn = gate.querySelector('#cassetteAuthSend');
+    var otpForm = gate.querySelector('#cassetteAuthOtpForm');
+    var otpInput = gate.querySelector('#cassetteAuthOtp');
+    var otpErr = gate.querySelector('#cassetteAuthOtpError');
+    var verifyBtn = gate.querySelector('#cassetteAuthVerify');
+    var resendBtn = gate.querySelector('#cassetteAuthResend');
+    var changeBtn = gate.querySelector('#cassetteAuthChangeEmail');
+    var resendTimer = null;
+    var verifying = false;
+    var currentEmail = '';
+
+    function clearCooldown() {
+      if (resendTimer) { clearInterval(resendTimer); resendTimer = null; }
+    }
+    function startCooldown(sec) {
+      clearCooldown();
+      var left = sec;
+      resendBtn.disabled = true;
+      resendBtn.textContent = '다시 보내기 (' + left + '초)';
+      resendTimer = setInterval(function () {
+        if (!document.body.contains(resendBtn)) { clearCooldown(); return; }
+        left -= 1;
+        if (left <= 0) {
+          clearCooldown();
+          resendBtn.disabled = false;
+          resendBtn.textContent = '다시 보내기';
+          return;
+        }
+        resendBtn.textContent = '다시 보내기 (' + left + '초)';
+      }, 1000);
+    }
+    function showOtpMsg(text, kind) {
+      otpErr.className = (kind === 'info') ? 'cassette-auth-info' : 'field-error';
+      otpErr.textContent = text;
+      otpErr.hidden = false;
+    }
+    function showStep2(email) {
+      currentEmail = email;
+      step1.hidden = true;
+      step2.hidden = false;
+      verifying = false;
+      otpInput.value = '';
+      otpErr.hidden = true;
+      verifyBtn.disabled = false;
+      verifyBtn.textContent = '확인하고 로그인';
+      var box = gate.querySelector('#cassetteAuthSentBox');
+      box.textContent = '';
+      var b = document.createElement('b');
+      b.textContent = email;
+      box.appendChild(b);
+      box.appendChild(document.createTextNode('로 6자리 코드를 보냈어요.'));
+      box.appendChild(document.createElement('br'));
+      box.appendChild(document.createTextNode('다른 기기에서 메일을 보셔도 이 숫자만 입력하면 돼요.'));
+      startCooldown(60);
+      try { otpInput.focus(); } catch (e) { /* 무시 */ }
+    }
+    function submitOtp() {
+      if (verifying) return;
+      var code = String(otpInput.value || '').replace(/\D/g, '');
+      if (code.length !== OTP_LEN) {
+        showOtpMsg('6자리 숫자를 모두 입력해 주세요.', 'error');
+        otpInput.focus();
+        return;
+      }
+      verifying = true;
+      otpErr.hidden = true;
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = '확인 중…';
+      verifyEmailOtp(currentEmail, code).then(function () {
+        verifying = false;
+        clearCooldown();
+        hideLoginGate();
+      }, function (err) {
+        verifying = false;
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = '확인하고 로그인';
+        showOtpMsg((err && err.message) ? err.message : OTP_WRONG_MSG, 'error');
+        try { otpInput.focus(); otpInput.select(); } catch (e) { /* 무시 */ }
+      });
+    }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var email = (input.value || '').trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errEl.className = 'field-error';
         errEl.textContent = '이메일 주소를 정확히 적어 주세요. 예) name@naver.com';
         errEl.hidden = false;
         input.focus();
@@ -733,28 +896,52 @@
       btn.disabled = true;
       btn.textContent = '보내는 중…';
       signInWithOtp(email).then(function () {
-        var card = gate.querySelector('.cassette-auth-card');
-        card.innerHTML =
-          '<span class="cassette-auth-badge" aria-hidden="true">✉️</span>' +
-          '<h2>메일을 보냈어요</h2>' +
-          '<div class="cassette-auth-sent" id="cassetteAuthSentBox"></div>' +
-          '<p class="cassette-auth-note">메일이 안 보이면 스팸함을 확인해 보세요. 링크는 몇 분 동안만 열려요.</p>' +
-          '<button type="button" class="btn btn-ghost btn-block cassette-auth-again" id="cassetteAuthAgain">다른 이메일로 다시 받기</button>';
-        var box = card.querySelector('#cassetteAuthSentBox');
-        box.textContent = '';
-        var b1 = document.createElement('b');
-        b1.textContent = email;
-        box.appendChild(b1);
-        box.appendChild(document.createTextNode(' 주소로 로그인 링크를 보냈어요.'));
-        box.appendChild(document.createElement('br'));
-        box.appendChild(document.createTextNode('메일함을 열어 「모두의 카세트 로그인」 링크를 눌러 주세요.'));
-        card.querySelector('#cassetteAuthAgain').addEventListener('click', function () { showLoginGate({}); });
+        btn.disabled = false;
+        btn.textContent = '인증 코드 받기';
+        showStep2(email);
       }, function (err) {
         btn.disabled = false;
-        btn.textContent = '로그인 링크 받기';
+        btn.textContent = '인증 코드 받기';
+        errEl.className = 'field-error';
         errEl.textContent = (err && err.message) ? err.message : '메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.';
         errEl.hidden = false;
       });
+    });
+
+    // 숫자만 남기고 6자리가 차면 곧바로 검증합니다 (Enter·버튼도 같은 경로)
+    otpInput.addEventListener('input', function () {
+      var digits = String(otpInput.value || '').replace(/\D/g, '').slice(0, OTP_LEN);
+      if (otpInput.value !== digits) otpInput.value = digits;
+      if (!otpErr.hidden) otpErr.hidden = true;
+      if (digits.length === OTP_LEN) submitOtp();
+    });
+    otpForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitOtp();
+    });
+    resendBtn.addEventListener('click', function () {
+      if (resendBtn.disabled) return;
+      resendBtn.disabled = true;
+      resendBtn.textContent = '보내는 중…';
+      signInWithOtp(currentEmail).then(function () {
+        otpInput.value = '';
+        showOtpMsg('인증 코드를 다시 보냈어요. 새 코드를 입력해 주세요.', 'info');
+        startCooldown(60);
+        try { otpInput.focus(); } catch (e) { /* 무시 */ }
+      }, function (err) {
+        resendBtn.disabled = false;
+        resendBtn.textContent = '다시 보내기';
+        showOtpMsg((err && err.message) ? err.message : '메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.', 'error');
+      });
+    });
+    changeBtn.addEventListener('click', function () {
+      clearCooldown();
+      verifying = false;
+      otpInput.value = '';
+      otpErr.hidden = true;
+      step2.hidden = true;
+      step1.hidden = false;
+      try { input.focus(); input.select(); } catch (e) { /* 무시 */ }
     });
   }
 
@@ -772,6 +959,7 @@
     init: init,
     getUser: function () { return (session && session.user) || null; },
     signInWithOtp: signInWithOtp,
+    verifyEmailOtp: verifyEmailOtp,
     signOut: signOut,
     loadWorkspace: loadWorkspace,
     verifyInviteCode: verifyInviteCode,

@@ -59,6 +59,12 @@
   var STATUS_LABEL = { active: '거래 중', reserved: '예약 중', done: '거래 완료', cancelled: '등록 취소' };
   function statusLabel(s) { return STATUS_LABEL[s] || '거래 중'; }
   function isClosed(l) { return l.status === 'done' || l.status === 'cancelled'; }
+  // 목록 정렬 순위: 1=진행 중(활성·예약 중) → 2=거래 완료 → 3=등록 취소
+  function listingOrderRank(l) {
+    if (l.status === 'done') return 2;
+    if (l.status === 'cancelled') return 3;
+    return 1;
+  }
   var CLEANING_MAP = { '미세척': '세척 필요', '단순세척': '세척 완료', '초음파세척': '세척 완료', '신품': '신품', '세척 완료': '세척 완료', '세척 필요': '세척 필요' };
   function normalizeCleaning(v) { if (!v) return ''; return CLEANING_MAP[v] || '세척 완료'; }
   function dimsText(l) {
@@ -246,9 +252,10 @@
       }
       return true;
     });
+    // 정렬: 진행 중(거래 중·예약 중) → 거래 완료 → 등록 취소. 거래 완료 글은 삭제하지 않고 목록 맨 아래로 내립니다.
     items.sort(function (a, b) {
-      var ad = isClosed(a), bd = isClosed(b);
-      if (ad !== bd) return ad ? 1 : -1;
+      var ar = listingOrderRank(a), br = listingOrderRank(b);
+      if (ar !== br) return ar - br;
       return new Date(b.createdAt) - new Date(a.createdAt);
     });
     return items;
@@ -573,6 +580,45 @@
       '</article>';
   }
 
+  /* ---------- 새 승인 요청 알림 배너 (이메일 알림 없이 앱 안에서만) ----------
+     내 매물에 들어온 대기 중(pending) 승인 요청이 1건 이상이면 화면 상단 얇은 배너로 알려 주고,
+     누르면 바로 승인함 탭으로 이동합니다. 승인함 화면에 있는 동안에는 배너를 숨깁니다. */
+  function pendingIncomingCount() {
+    var n = 0;
+    if (REMOTE) {
+      state.inboxRequests.forEach(function (r) {
+        if ((r.status || 'pending') !== 'pending') return;
+        if (state.listings.some(function (l) { return l.id === r.listingId; })) n += 1;
+      });
+    } else {
+      Object.keys(state.requests).forEach(function (key) {
+        var req = state.requests[key];
+        if (!req || (req.status || 'pending') !== 'pending') return;
+        if (targetOf(key).item) n += 1;
+      });
+    }
+    return n;
+  }
+
+  function renderApprovalBanner(n) {
+    var b = $('#approvalBanner');
+    if (!b) return;
+    if (typeof n !== 'number') n = pendingIncomingCount();
+    var show = n > 0 && ui.view !== 'inbox';
+    b.hidden = !show;
+    if (!show) return;
+    var t = $('#approvalBannerText');
+    if (t) {
+      t.textContent = '';
+      t.appendChild(document.createTextNode('새 승인 요청 '));
+      var strong = document.createElement('b');
+      strong.textContent = String(n);
+      t.appendChild(strong);
+      t.appendChild(document.createTextNode('건이 있어요'));
+    }
+    b.setAttribute('aria-label', '새 승인 요청 ' + n + '건이 있어요. 승인함 보기');
+  }
+
   function renderInbox() {
     var pending = [], approved = [], rejected = [];
     if (REMOTE) {
@@ -605,6 +651,8 @@
     var badge = $('#pendingCountBadge');
     badge.textContent = pending.length;
     badge.classList.toggle('is-zero', pending.length === 0);
+    badge.classList.toggle('is-alert', pending.length > 0);
+    renderApprovalBanner(pending.length);
 
     var total = pending.length + approved.length + rejected.length;
     var el = $('#inboxList');
@@ -645,6 +693,7 @@
     syncFilterUI();
     if (view === 'match') renderMatches();
     if (view === 'inbox') renderInbox();
+    renderApprovalBanner();
     window.scrollTo(0, 0);
   }
 
@@ -1759,6 +1808,7 @@
       case 'revoke-request': revokeRequest(key); break;
       case 'view-target': viewTargetAsRequester(key); break;
       case 'go-list': setView('list'); break;
+      case 'go-inbox': setView('inbox'); break;
       case 'open-beta': renderBetaSheet(); openSheet('beta'); break;
       case 'sign-out':
         if (REMOTE && DB) {

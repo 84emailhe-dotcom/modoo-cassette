@@ -69,6 +69,13 @@
       <button type="button" class="view-tab" data-view="inbox" aria-pressed="false">승인함 <span class="count-badge" id="pendingCountBadge">0</span></button>
     </nav>
 
+    <!-- 새 승인 요청 알림 배너 (내 매물에 들어온 대기 중 승인 요청이 있을 때만 표시 · 이메일 알림 없음) -->
+    <button type="button" class="approval-banner" id="approvalBanner" data-action="go-inbox" hidden aria-label="새 승인 요청 확인하기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-1.6 2.8A1 1 0 0 0 5.3 17h13.4a1 1 0 0 0 .9-1.2L18 13V9a6 6 0 0 0-6-6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 20h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span class="approval-banner-text" id="approvalBannerText">새 승인 요청 0건이 있어요</span>
+      <span class="approval-banner-go">승인함 보기</span>
+    </button>
+
     <!-- 장비 큰 탭 -->
     <div class="equip-tabs" id="equipTabs" role="tablist" aria-label="장비 선택">
       <button type="button" class="equip-tab is-active" role="tab" aria-selected="true" data-equip="all">
@@ -181,7 +188,7 @@
 
       <p class="footer-note">지금은 둘러보기용 <b>예시 데이터</b>로만 동작하고, 올린 내용은 이 기기에만 저장돼요.<br>대구 남구약사회 회원 실시간 공유는 정식 오픈 때 열려요.</p>
       <button type="button" class="text-btn footer-reset" data-action="reset-demo">예시 데이터 처음 상태로 되돌리기</button>
-      <p class="footer-version" id="appVersion">모두의 카세트 · v9</p>
+      <p class="footer-version" id="appVersion">모두의 카세트 · v10</p>
     </footer>
   </main>
 
