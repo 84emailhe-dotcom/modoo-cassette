@@ -351,7 +351,7 @@
     if (l.tradeType === 'wanted') return '';
     var parts = [
       '<span class="spec ' + compatClass(l.compat) + '">' + compatBadgeText(l.compat) + '</span>',
-      '<span class="spec">세척 ' + esc(l.cleaning || '세척 필요') + '</span>'
+      '<span class="spec">' + esc(l.cleaning || '세척 필요') + '</span>'
     ];
     if (l.purpose !== 'specific') parts.push('<span class="spec">' + purposeShort(l.purpose) + '</span>');
     if (dimsText(l)) parts.push('<span class="spec">실측 ' + esc(dimsText(l)) + '</span>');
