@@ -884,21 +884,34 @@
       '</div>';
   }
 
+  /* 문자 보내기 기본 문구 — [모두의 카세트] <약품명>(<기종>·<크기>) 교품 문의드립니다. */
+  function smsDraft(item) {
+    var verb = item.tradeType === 'sell' ? '구매 문의드립니다.'
+      : item.tradeType === 'free' ? '나눔 문의드립니다.'
+      : item.tradeType === 'wanted' ? '구해요 글 보고 연락드립니다.'
+      : '교품 문의드립니다.';
+    return '[모두의 카세트] ' + item.drugName + '(' + equipShort(item.equipment) + '·' + sizeLabel(item.size) + ') ' + verb;
+  }
+
   function revealedHTML(key, t, req) {
     var item = t.item;
     var isChat = item.contactType === 'openchat';
-    var href = isChat ? item.contactValue : 'tel:' + String(item.contactValue).replace(/[^0-9+]/g, '');
+    var phone = String(item.contactValue).replace(/[^0-9+]/g, '');
+    var href = isChat ? item.contactValue : 'tel:' + phone;
+    var smsHref = 'sms:' + phone + '?body=' + encodeURIComponent(smsDraft(item));
     var mainBtn = isChat
       ? '<a class="btn btn-primary" href="' + escAttr(href) + '" target="_blank" rel="noopener">오픈카톡 열기</a>'
-      : '<a class="btn btn-primary" href="' + escAttr(href) + '">전화 걸기</a>';
+      : '<a class="btn btn-primary" href="' + escAttr(href) + '"><svg aria-hidden="true"><use href="#i-phone"/></svg>전화 걸기</a>' +
+        '<a class="btn btn-sms" href="' + escAttr(smsHref) + '"><svg aria-hidden="true"><use href="#i-sms"/></svg>문자 보내기</a>';
     var copyLabel = isChat ? '링크 복사' : '번호 복사';
+    var actionsClass = isChat ? 'contact-actions' : 'contact-actions contact-actions-phone';
     return '<div class="revealed-box">' +
       '<div class="revealed-head"><span class="ok-circle"><svg aria-hidden="true"><use href="#i-check"/></svg></span>연락처가 열렸어요' +
       '<span class="approved-chip">작성자 승인 완료</span></div>' +
       '<div class="contact-card">' +
       '<span class="contact-type">' + (isChat ? '<svg aria-hidden="true"><use href="#i-chat"/></svg>오픈카톡 링크' : '<svg aria-hidden="true"><use href="#i-phone"/></svg>전화번호') + '</span>' +
       '<span class="contact-value">' + esc(item.contactValue) + '</span>' +
-      '<div class="contact-actions">' + mainBtn +
+      '<div class="' + actionsClass + '">' + mainBtn +
       '<button type="button" class="btn btn-ghost btn-icon-only" data-action="copy-contact" data-key="' + escAttr(key) + '"><svg aria-hidden="true"><use href="#i-copy"/></svg>' + copyLabel + '</button>' +
       '</div>' +
       '</div>' +
