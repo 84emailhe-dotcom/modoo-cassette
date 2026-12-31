@@ -209,7 +209,8 @@
   /* ---------- 매칭 계산: 양방향 자동 매칭 ----------
      sell 방향: 내가 내놓은 카세트(교품·판매·나눔) ↔ 다른 약사님의 '구해요' 글
      buy  방향: 내가 찾는 약('구해요') ↔ 다른 약사님이 내놓은 카세트(교품·판매·나눔)
-     장비·크기가 같고 약품명 또는 성분명이 일치하면 매칭으로 봅니다. */
+     필수 기준: 장비 일치 + 약품명 또는 성분명 일치.
+     크기는 매칭을 막지 않고, 같으면 sizeMatch=true(우선 정렬 · '크기 일치'), 다르면 '크기 확인 필요'로 표시합니다. */
   function computeMatches() {
     var out = [];
     // 1) 내 카세트 → 찾는 분
@@ -219,11 +220,12 @@
     state.listings.forEach(function (l) {
       if (!l.mine || l.status !== 'active' || l.tradeType === 'wanted') return;
       seeks.forEach(function (w) {
-        if (w.equipment !== l.equipment || w.size !== l.size) return;
+        if (w.equipment !== l.equipment) return;
         var nameHit = norm(w.drugName) === norm(l.drugName);
         var ingHit = !!(l.ingredient && w.ingredient && norm(w.ingredient) === norm(l.ingredient));
         if (!nameHit && !ingHit) return;
-        out.push({ key: 'sell__' + l.id + '__' + w.id, dir: 'sell', mine: l, want: w, nameHit: nameHit, ingHit: ingHit });
+        out.push({ key: 'sell__' + l.id + '__' + w.id, dir: 'sell', mine: l, want: w, nameHit: nameHit, ingHit: ingHit,
+                   sizeMatch: w.size === l.size });
       });
     });
     // 2) 내가 찾는 약 → 나온 매물
@@ -233,14 +235,17 @@
     state.listings.forEach(function (w) {
       if (!w.mine || w.status !== 'active' || w.tradeType !== 'wanted') return;
       offers.forEach(function (s) {
-        if (s.equipment !== w.equipment || s.size !== w.size) return;
+        if (s.equipment !== w.equipment) return;
         var nameHit = norm(w.drugName) === norm(s.drugName);
         var ingHit = !!(w.ingredient && s.ingredient && norm(w.ingredient) === norm(s.ingredient));
         if (!nameHit && !ingHit) return;
-        out.push({ key: 'buy__' + w.id + '__' + s.id, dir: 'buy', mine: w, want: s, nameHit: nameHit, ingHit: ingHit });
+        out.push({ key: 'buy__' + w.id + '__' + s.id, dir: 'buy', mine: w, want: s, nameHit: nameHit, ingHit: ingHit,
+                   sizeMatch: s.size === w.size });
       });
     });
     out.sort(function (a, b) {
+      // 1순위: 크기까지 같은 짝(sizeMatch) → 위쪽에 우선 정렬
+      if (a.sizeMatch !== b.sizeMatch) return a.sizeMatch ? -1 : 1;
       if (a.nameHit !== b.nameHit) return a.nameHit ? -1 : 1;
       return new Date(b.want.createdAt) - new Date(a.want.createdAt);
     });
@@ -468,10 +473,14 @@
     var buy = m.dir === 'buy';   // 내가 찾는 약(구해요) ↔ 상대가 내놓은 카세트
     var key = 'listing:' + w.id;
     var st = reqStatus(key);
-    var reasons = ['장비 일치', '크기 일치'];
-    if (m.nameHit && m.ingHit) reasons.push('약품명·성분 일치');
-    else if (m.nameHit) reasons.push('약품명 일치');
-    else reasons.push('성분 일치');
+    // 필수 기준 2가지: 장비 일치 + 약품명(성분) 일치. 크기는 보조 배지로 정직하게 표시합니다.
+    var drugReason = '성분 일치';
+    if (m.nameHit && m.ingHit) drugReason = '약품명·성분 일치';
+    else if (m.nameHit) drugReason = '약품명 일치';
+    var sizeBadge = m.sizeMatch
+      ? '<li class="reason-size is-ok"><svg aria-hidden="true"><use href="#i-check"/></svg>크기 일치</li>'
+      : '<li class="reason-size is-check"><svg aria-hidden="true"><use href="#i-alert"/></svg>크기 확인 필요 (' +
+          esc(sizeLabel(l.size)) + ' ↔ ' + esc(sizeLabel(w.size)) + ')</li>';
 
     var primaryLabel, primaryIcon = '';
     if (st === 'approved') { primaryLabel = '연락처 다시 보기'; primaryIcon = '<svg aria-hidden="true"><use href="#i-check"/></svg>'; }
@@ -497,7 +506,7 @@
       '<span class="sub">' + esc(w.region) + ' · ' + (w.shipping ? '택배 가능' : '직거래만') + '</span>' +
       '</div>';
 
-    return '<article class="match-card" data-match-key="' + escAttr(m.key) + '" data-match-dir="' + m.dir + '">' +
+    return '<article class="match-card" data-match-key="' + escAttr(m.key) + '" data-match-dir="' + m.dir + '" data-size-match="' + (m.sizeMatch ? 'true' : 'false') + '">' +
       '<div class="match-top">' +
       '<span class="match-pill"><svg aria-hidden="true"><use href="#i-check"/></svg>잘 맞아요</span>' +
       '<span class="match-date">' + esc(dateText) + '</span>' +
@@ -508,9 +517,11 @@
       '<div class="pair-link" aria-hidden="true"><svg><use href="#i-swap"/></svg></div>' +
       otherSide +
       '</div>' +
-      '<ul class="reason-list">' + reasons.map(function (r) {
-        return '<li><svg aria-hidden="true"><use href="#i-check"/></svg>' + r + '</li>';
-      }).join('') + '</ul>' +
+      '<ul class="reason-list">' +
+      '<li><svg aria-hidden="true"><use href="#i-check"/></svg>장비 일치</li>' +
+      sizeBadge +
+      '<li><svg aria-hidden="true"><use href="#i-check"/></svg>' + drugReason + '</li>' +
+      '</ul>' +
       (w.memo ? '<p class="want-note"><b>' + (buy ? '매물 올린 약사님 한마디' : '구하는 약사님 한마디') + '</b> · ' + esc(w.memo) + '</p>' : '') +
       '<div class="match-actions">' +
       '<button type="button" class="btn btn-primary" data-action="open-want-request" data-want="' + escAttr(w.id) + '" data-mine="' + escAttr(l.id) + '">' + primaryIcon + primaryLabel + '</button>' +
@@ -537,10 +548,12 @@
         : buyCount
           ? '내가 찾는 약과 다른 약사님이 내놓은 카세트를 자동으로 맞춰 봤어요.'
           : '내가 내놓은 카세트와 다른 약사님이 찾는 구해요 글을 자동으로 맞춰 봤어요.';
+      var sizeCheckCount = matches.filter(function (m) { return !m.sizeMatch; }).length;
+      var sizeNote = sizeCheckCount ? ' 크기가 달라 확인이 필요한 짝이 ' + sizeCheckCount + '건 있어요.' : '';
       hero.innerHTML = '<div class="match-hero">' +
         '<div class="match-hero-icon"><svg aria-hidden="true"><use href="#i-swap"/></svg></div>' +
         '<div><strong>잘 맞는 짝이 ' + matches.length + '건 있어요</strong>' +
-        '<p>' + intro + ' 제안을 보내면 작성자 승인 후 연락처가 열려요.</p></div>' +
+        '<p>' + intro + sizeNote + ' 제안을 보내면 작성자 승인 후 연락처가 열려요.</p></div>' +
         '</div>';
     } else if (mineOffers.length || mineWanted.length) {
       var watching = [];
